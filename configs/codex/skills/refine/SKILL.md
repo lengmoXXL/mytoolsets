@@ -22,7 +22,7 @@ independent checker each round rather than self-certifying.
    your response so the next checker pass sees it.
 5. Repeat from step 2 with a new checker pass. Cap at 30 rounds; if findings
    remain at the cap, stop and report them to the user instead of looping.
-6. Declare done only after a checker pass returns no findings.
+6. Declare done only after a checker pass reports no findings.
 
 ## Checker
 
@@ -40,11 +40,16 @@ it not to modify files. Give it this task as its first message:
     ---
 
     Read the current work in the working directory and report ONLY findings that
-    remain unresolved against the criteria. Honor a rejection whose stated reason
-    still holds; re-raise a rejected finding only if its reason no longer applies,
-    and explain why. If a criterion cannot be verified from the work, report that
-    as a finding.
+    remain unresolved against the criteria. Read any instructions referenced by
+    the criteria and follow their scope, review order, and reporting requirements.
+    Honor a rejection whose stated reason still holds; re-raise a rejected finding
+    only if its reason no longer applies, and explain why. If a criterion cannot be
+    verified from the work, report that as a finding.
 
-    Output ONLY JSON, no prose:
-    {"findings":[{"location":"<file:line>","rule":"<criterion>","reason":"<what remains unresolved>"}]}
-    Return {"findings":[]} when everything is resolved.
+    Use the report format and pass wording the criteria specify; when they specify
+    none, report each unresolved finding as a plain-text block:
+    <file>:<line>
+    rule: <criterion>
+    reason: <what remains unresolved>
+    Separate blocks with a blank line, and reply with exactly one line
+    NO FINDINGS when everything is resolved.
