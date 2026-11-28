@@ -9,6 +9,10 @@ reports a finding describing the SAME problem as the expected finding (same
 location and underlying reason; the rule label may differ). Keyword matching
 cannot make that judgment, so the judge is a model call.
 
+Fixtures stay simple but complete: self-contained units (package/imports,
+includes, shebang, and minimal stubs for referenced symbols) so reviews judge
+the intended rule, not missing scaffolding.
+
 Two backends are supported:
   pi    - pi CLI with --skill (default)
   codex - codex exec with the skill inlined in the prompt, run in an isolated

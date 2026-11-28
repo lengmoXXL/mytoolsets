@@ -1,3 +1,9 @@
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
 // An omitted ColumnNames uses time, level, thread and source location.
 // The first message field supplies the tab after the default source column.
 std::string MakePattern(const std::vector<std::string_view> &selectedColumns)

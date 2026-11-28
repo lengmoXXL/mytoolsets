@@ -1,3 +1,12 @@
+package client
+
+import "time"
+
+type client struct {
+	addr    string
+	timeout time.Duration
+}
+
 type Option func(*client)
 
 func WithTimeout(d time.Duration) Option {

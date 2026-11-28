@@ -1,3 +1,12 @@
+package config
+
+import (
+	"encoding/json"
+	"os"
+)
+
+type Config struct{ Addr string }
+
 func loadConfig(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {

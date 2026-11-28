@@ -1,3 +1,10 @@
+package storage
+
+import (
+	"encoding/json"
+	"os"
+)
+
 type store struct{ path string }
 
 func (s *store) Save(v any) error {

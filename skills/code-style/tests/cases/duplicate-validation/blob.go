@@ -1,3 +1,10 @@
+package storage
+
+import (
+	"errors"
+	"os"
+)
+
 type blob struct{ path string }
 
 func Load(path string) ([]byte, error) {
