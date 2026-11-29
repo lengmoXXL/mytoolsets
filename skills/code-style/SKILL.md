@@ -158,6 +158,12 @@ directory label; for a group of sibling files, read the group's purpose from the
 members' shared responsibility or target, and flag a member that diverges from
 every sibling as belonging to the file that owns its responsibility.
 
+When a change adds a use or target, follow it to the file that serves it.
+Recheck the file's containing directory against its resulting responsibility,
+even when the file itself is unchanged. Keep work specific to a component with
+that component. Place work that serves peer components in the same capacity in
+their shared scope.
+
 ### Related Declarations Stay Together
 
 Keep declarations read or changed together in one place, such as a helper near
