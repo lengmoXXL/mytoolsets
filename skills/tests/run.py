@@ -121,7 +121,9 @@ def review_prompt(case, skill_text, inline_skill):
 def stage_case(case, workroot):
     ws = Path(tempfile.mkdtemp(dir=workroot))
     for name in case["files"]:
-        shutil.copy(case["dir"] / name, ws / name)
+        target = ws / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(case["dir"] / name, target)
     return ws
 
 

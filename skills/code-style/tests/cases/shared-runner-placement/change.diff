@@ -1,0 +1,25 @@
+diff --git a/skills/product-style/SKILL.md b/skills/product-style/SKILL.md
+new file mode 100644
+--- /dev/null
++++ b/skills/product-style/SKILL.md
+@@ -0,0 +1,14 @@
++---
++name: product-style
++description: Review desktop and terminal workflows for simplicity and consistency.
++---
++
++# Product Style
++
++## Verify the Workflow
++
++Follow the user's normal workflow from the first action to the visible result.
++
++## Simplicity and Consistency
++
++Flag steps that serve no user goal and competing conventions for the same action.
+diff --git a/skills/product-style/tests/cases.json b/skills/product-style/tests/cases.json
+new file mode 100644
+--- /dev/null
++++ b/skills/product-style/tests/cases.json
+@@ -0,0 +1 @@
++{"paste-entry": "Verify the Workflow"}
