@@ -88,12 +88,13 @@ EOF
     fi
 
     if [[ ! -f "$AI_PROVIDERS_PATH" ]]; then
-        local bailian_token=""
-        read -rp "bailian-token-plan API key (留空跳过): " bailian_token
-        cat > "$AI_PROVIDERS_PATH" <<EOF
-{
-  "bailian-token-plan": "$bailian_token"
-}
+        local token_plan_token=""
+        read -rp "qwen-token-plan-cn API key (留空跳过): " token_plan_token
+        python3 - "$AI_PROVIDERS_PATH" "$token_plan_token" <<'EOF'
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    json.dump({"qwen-token-plan-cn": sys.argv[2]}, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
 EOF
         chmod 600 "$AI_PROVIDERS_PATH"
         echo "created: $AI_PROVIDERS_PATH"

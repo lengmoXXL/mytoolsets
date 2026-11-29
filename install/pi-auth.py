@@ -13,7 +13,7 @@ token/刷新状态由 pi 运行时维护，覆盖会丢掉已登录状态。需�
 """
 
 import json
-import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -68,9 +68,10 @@ def main() -> int:
     try:
         root = Path(__file__).resolve().parents[1]
         source = root / "configs" / "pi" / "auth.json"
-        secrets_dir = Path(os.environ.get("SECRETS_DIR", root / ".secrets")).expanduser()
-
-        with (secrets_dir / "ai-providers.json").open("r", encoding="utf-8") as fh:
+        secrets_path = subprocess.check_output(
+            [str(root / "tools" / "secrets.sh"), "ls"], text=True
+        ).strip()
+        with open(secrets_path, encoding="utf-8") as fh:
             api_keys = json.load(fh)
         with source.open("r", encoding="utf-8") as fh:
             auth = json.load(fh)
