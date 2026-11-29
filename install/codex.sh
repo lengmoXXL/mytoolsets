@@ -127,12 +127,10 @@ fi
 # 0.162+ 默认 1 行/滚轮事件，xterm.js 类终端下滚动偏慢，3.0 恢复旧速度。
 # file_opener=none：关掉 codex 自带的编辑器预览引用链接，文件引用走 AGENTS file-links 的 file:// OSC 链接。
 # approval_policy/sandbox_mode：yolo 权限放配置层，不用 --dangerously-bypass flag（remote resume 拒绝 flag 覆盖）。
-# 百炼 token-plan：缺 key 且 config 无该 provider 表时跳过 provider 与默认键，避免默认指向不存在的 provider。
-secrets_path="$("${SCRIPT_DIR}/../tools/secrets.sh" ls)"
 codex_config="${HOME}/.codex/config.toml"
 config_tmp="$(mktemp)"
-if ! python3 - "$codex_config" "$secrets_path" > "$config_tmp" <<'PY'
-import json, re, sys
+if ! python3 - "$codex_config" > "$config_tmp" <<'PY'
+import re, sys
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -149,24 +147,6 @@ try:
 except tomllib.TOMLDecodeError as e:
     sys.exit(f"错误: 解析 {path} 失败: {e}")
 lines = text.splitlines(keepends=True)
-
-token_plan_key = ""
-key_err = ""
-try:
-    with open(sys.argv[2], encoding="utf-8") as f:
-        raw = json.load(f).get("qwen-token-plan-cn")
-    if isinstance(raw, str):
-        token_plan_key = raw
-    elif raw is not None:
-        key_err = f"key 非字符串: {type(raw).__name__}"
-except (OSError, ValueError, AttributeError) as e:
-    key_err = str(e)
-has_provider = "qwen-token-plan-cn" in doc.get("model_providers", {})
-if not token_plan_key and not has_provider:
-    sys.stderr.write(
-        f"警告: 读不到 {sys.argv[2]} 的 qwen-token-plan-cn key"
-        f"（{key_err or '缺失'}），跳过百炼 provider 与默认键\n"
-    )
 
 if "mouse_scroll_speed" not in doc.get("tui", {}):
     line = "mouse_scroll_speed = 3.0\n"
@@ -187,14 +167,6 @@ defaults = [
     ("approval_policy", 'approval_policy = "never"\n'),
     ("sandbox_mode", 'sandbox_mode = "danger-full-access"\n'),
 ]
-if token_plan_key or has_provider:
-    if "model_provider" not in doc and "model" not in doc:
-        defaults += [
-            ("model_provider", 'model_provider = "qwen-token-plan-cn"\n'),
-            ("model", 'model = "qwen4-max"\n'),
-        ]
-    elif doc.get("model_provider") == "qwen-token-plan-cn" and "model" not in doc:
-        defaults += [("model", 'model = "qwen4-max"\n')]
 for key, line in defaults:
     if key in doc:
         continue
@@ -206,17 +178,6 @@ for key, line in defaults:
         if lines and not lines[-1].endswith("\n"):
             lines.append("\n")
         lines.append(line)
-
-if token_plan_key and not has_provider:
-    if lines and not lines[-1].endswith("\n"):
-        lines.append("\n")
-    lines.append(
-        "\n[model_providers.qwen-token-plan-cn]\n"
-        'name = "Bailian Token Plan CN"\n'
-        'base_url = "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1"\n'
-        'wire_api = "responses"\n'
-        'http_headers = { Authorization = ' + json.dumps("Bearer " + token_plan_key, ensure_ascii=False) + ' }\n'
-    )
 
 text = "".join(lines)
 try:
