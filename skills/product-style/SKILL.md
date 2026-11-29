@@ -20,6 +20,16 @@ When a test or demo prepares an input or state, trace the ordinary action and so
 - **Simple.** Every screen, state, step, and prompt earns its place by serving the user's goal. Flag what serves none.
 - **Consistent.** The same action uses the same key, the same thing the same term, the same kind of choice the same confirmation. Flag a second convention where one already serves.
 
+### Prefer Interface Cues
+
+Review each prompt or status label alongside the controls, selection, and
+results visible in that state. A control that appears, disappears, or changes
+with state can tell the user what happened and what to do next. Check what
+would become unclear with the text removed. Flag repeated information and name
+the visible cue that already conveys it. Add the smallest recognizable cue for
+any remaining gap. Use words when the user needs a choice, consequence, or
+recovery step explained.
+
 ## Findings
 
 State any part of the workflow you could not verify.

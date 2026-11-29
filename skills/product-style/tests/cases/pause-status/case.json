@@ -1,0 +1,10 @@
+{
+  "rule": "Prefer Interface Cues",
+  "task": "review the export panel's pause and continue flow",
+  "context": "Start a sample export with `node export.mjs`. Press the key shown beside an action.",
+  "expected": {
+    "location": "Export panel, Paused label above the Continue and Discard controls",
+    "rule": "Simple and Consistent",
+    "reason": "Match a finding that the visible Paused label repeats the state already conveyed by the paused panel's Continue and Discard controls. Omitting that label leaves the file, destination, saved progress, and next actions visible."
+  }
+}
