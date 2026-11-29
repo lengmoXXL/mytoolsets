@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Regression tests for the code-style skill rules.
+"""Regression tests for the code-style and product-style skills.
 
-Each case under cases/ holds code that violates one rule and an "expected"
-finding (location + rule + reason). For every case the runner reviews the code
-twice: once with the rule removed from the skill (absent) and once with the
-full skill (present). A judge model then decides, for each review, whether it
+Each case holds a fixture and an expected finding. The runner reviews it
+with the tested section removed from the skill (absent) and with the full
+skill (present). A judge model then decides, for each review, whether it
 reports a finding describing the SAME problem as the expected finding (same
 location and underlying reason; the rule label may differ). Keyword matching
 cannot make that judgment, so the judge is a model call.
@@ -23,13 +22,14 @@ Ideal outcome: absent misses the problem, present catches it. If the model
 catches it even without the rule, that is acceptable (verdict "OK"). The
 present review MUST catch the problem; if it does not, the case FAILs.
 
-Usage:
-  python3 run.py                          # pi backend, all cases
-  python3 run.py --backend codex --model gpt-6.2-sol
-  python3 run.py --case repeated --jobs 4
-  python3 run.py --judge-backend codex --judge-model gpt-6.2-sol
-  python3 run.py --list
-  python3 run.py --reeval results/<ts>    # re-judge saved reviews after tuning
+From the repository root
+  python3 skills/tests/run.py
+  python3 skills/tests/run.py --backend codex --model gpt-6.2-sol
+  python3 skills/tests/run.py --case repeated --jobs 4
+  python3 skills/tests/run.py --judge-backend codex --judge-model gpt-6.2-sol
+  python3 skills/tests/run.py --list
+  python3 skills/tests/run.py --skill product-style --case finder-paste
+  python3 skills/tests/run.py --reeval skills/product-style/tests/results/<ts>
 """
 import argparse
 import json
@@ -43,16 +43,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-TESTS = Path(__file__).resolve().parent
-SKILL = TESTS.parent / "SKILL.md"
-CASES = TESTS / "cases"
+SKILLS = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
 
-def load_cases(substr):
+def load_cases(tests, substr):
     cases = []
-    for d in sorted(CASES.iterdir()):
+    for d in sorted((tests / "cases").iterdir()):
         if not d.is_dir() or not (d / "case.json").exists():
             continue
         if substr and substr not in d.name:
@@ -61,20 +59,23 @@ def load_cases(substr):
         files = meta.get("files") or sorted(
             p.name for p in d.iterdir() if p.name != "case.json"
         )
-        cases.append({"id": d.name, "dir": d, "files": files, **meta})
+        cases.append({"id": d.name, "dir": d, "files": files,
+                      "skill": tests.parent.name, **meta})
     return cases
 
 
 def rule_removed(skill_text, rule):
     lines = skill_text.splitlines(keepends=True)
     start = next(
-        (i for i, ln in enumerate(lines) if ln.rstrip("\n") == f"### {rule}"), None
+        (i for i, ln in enumerate(lines) if ln.rstrip("\n") in (f"## {rule}", f"### {rule}")),
+        None,
     )
     if start is None:
         raise SystemExit(f"rule not found in SKILL.md: {rule}")
+    boundaries = ("## ", "### ") if lines[start].startswith("### ") else ("## ",)
     end = len(lines)
     for j in range(start + 1, len(lines)):
-        if lines[j].startswith("### ") or lines[j].startswith("## "):
+        if lines[j].startswith(boundaries):
             end = j
             break
     return "".join(lines[:start] + lines[end:])
@@ -104,15 +105,16 @@ def default_model(backend):
 
 
 def review_prompt(case, skill_text, inline_skill):
-    p = (
-        "Apply the code-style skill to review these files in the current "
-        f"directory: {', '.join(case['files'])}. "
+    skill = case["skill"]
+    task = case.get("task") or (
+        f"review these files in the current directory: {', '.join(case['files'])}"
     )
+    p = f"Apply the {skill} skill to {task}. "
     if case.get("context"):
         p += "Background: " + case["context"] + " "
     p += "Report all findings in the skill's format."
     if inline_skill:
-        p += "\n\n=== code-style skill ===\n" + skill_text + "\n=== end skill ==="
+        p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
     return p
 
 
@@ -127,9 +129,12 @@ def pi_review(skill_text, case, model, timeout, workroot):
     ws = stage_case(case, workroot)
     skillfile = workroot / (ws.name + ".SKILL.md")
     skillfile.write_text(skill_text)
+    tools = "read,grep,find,ls"
+    if case["skill"] == "product-style":
+        tools += ",bash"
     cmd = [
         "pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
-        "--tools", "read,grep,find,ls", "--skill", str(skillfile),
+        "--tools", tools, "--skill", str(skillfile),
         review_prompt(case, skill_text, inline_skill=False),
     ]
     if model:
@@ -147,10 +152,10 @@ def codex_env(workroot):
             "AGENTS_HOME": str(home / ".agents")}
 
 
-def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None):
+def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None, sandbox="read-only"):
     outfile = Path(tempfile.mktemp(dir=workroot, suffix=".out.txt"))
     cmd = [
-        "codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only",
+        "codex", "exec", "--skip-git-repo-check", "--sandbox", sandbox,
         "--ignore-user-config", "--ephemeral", "--color", "never",
         "-m", model, "-c", f'model_reasoning_effort="{reasoning}"',
         "-o", str(outfile),
@@ -164,8 +169,9 @@ def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None):
 
 def codex_review(skill_text, case, model, reasoning, timeout, workroot):
     ws = stage_case(case, workroot)
+    sandbox = "workspace-write" if case["skill"] == "product-style" else "read-only"
     return codex_call(review_prompt(case, skill_text, inline_skill=True),
-                      model, reasoning, timeout, workroot, cwd=ws)
+                      model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
 
 
 def review(backend, skill_text, case, model, reasoning, timeout, workroot):
@@ -176,7 +182,7 @@ def review(backend, skill_text, case, model, reasoning, timeout, workroot):
 
 def judge_prompt(expected, absent_out, present_out):
     e = expected
-    return f"""You judge whether a code-style review reports a specific expected problem.
+    return f"""You judge whether a style review reports a specific expected problem.
 
 Expected problem:
 - Location: {e['location']}
@@ -194,9 +200,9 @@ Review B (produced with the full skill):
 \"\"\"
 
 For each review, decide whether it contains a finding that describes the SAME
-problem as the expected problem: it points to the same location in the file and
-gives the same underlying reason; judge the substance, not the label. A mere
-mention of the code, or a different problem at the same place, is NOT a match.
+problem as the expected problem. The location in the file or workflow and the
+underlying reason must match. Judge the substance of the finding. A mention
+of the location alone is insufficient.
 For Review B also record attribution: MATCH = the matching finding cites the
 expected rule name; OTHER = same problem but a different rule; NO = no match.
 
@@ -290,6 +296,8 @@ def report(cases, scored, label, results):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
+    skills = ("code-style", "product-style")
+    ap.add_argument("--skill", choices=skills, help="suite (defaults to the saved run's suite or code-style)")
     ap.add_argument("--case", help="run cases whose id contains this substring")
     ap.add_argument("--backend", choices=["pi", "codex"], default="pi",
                     help="review engine (default pi)")
@@ -306,9 +314,29 @@ def main():
                     help="re-judge saved review outputs in DIR after tuning expected")
     args = ap.parse_args()
 
-    cases = load_cases(args.case)
+    saved_results = Path(args.reeval).resolve() if args.reeval else None
+    saved_skill = None
+    if saved_results:
+        saved_skill = next((
+            name for name in skills
+            if saved_results.parent == (SKILLS / name / "tests" / "results").resolve()
+        ), None)
+        if args.skill and saved_skill and args.skill != saved_skill:
+            raise SystemExit(f"saved reviews belong to {saved_skill}")
+
+    skill = args.skill or saved_skill or "code-style"
+    tests = SKILLS / skill / "tests"
+    cases = load_cases(tests, args.case)
     if not cases:
         raise SystemExit("no matching cases")
+    if saved_results:
+        cases = [
+            case for case in cases
+            if any((saved_results / f"{case['id']}.{variant}.txt").is_file()
+                   for variant in ("absent", "present"))
+        ]
+        if not cases:
+            raise SystemExit(f"no saved reviews for the selected {skill} cases")
     if args.list:
         for c in cases:
             print(f"{c['id']:28} {c['rule']}")
@@ -318,7 +346,7 @@ def main():
     judge_model = args.judge_model or default_model(args.judge_backend)
     label = f"{args.backend}:{review_model or 'default'}"
 
-    workroot = Path(tempfile.mkdtemp(prefix="code-style-test-"))
+    workroot = Path(tempfile.mkdtemp(prefix=f"{skill}-test-"))
 
     def judge_and_save(c, absent_out, present_out):
         a, p, raw, err = judge_case(
@@ -329,15 +357,15 @@ def main():
                                present=None if p is None else p in ("MATCH", "OTHER"),
                                attribution=p, error=err)
 
-    if args.reeval:
-        results = Path(args.reeval)
+    if saved_results:
+        results = saved_results
         if (results / "summary.json").exists():
             label = json.loads((results / "summary.json").read_text())["model"]
 
         def rejudge(c):
             fa = results / f"{c['id']}.absent.txt"
             fp = results / f"{c['id']}.present.txt"
-            if not fa.exists() or not fp.exists():
+            if not fa.is_file() or not fp.is_file():
                 return c["id"], record(error="missing output")
             return judge_and_save(c, fa.read_text(), fp.read_text())
 
@@ -346,8 +374,8 @@ def main():
         rows = report(cases, scored, label, results)
         sys.exit(1 if any(v in ("FAIL", "ERR") for _, _, v in rows) else 0)
 
-    skill_text = SKILL.read_text()
-    results = TESTS / "results" / time.strftime("%Y%m%d-%H%M%S")
+    skill_text = (tests.parent / "SKILL.md").read_text()
+    results = tests / "results" / time.strftime("%Y%m%d-%H%M%S")
     results.mkdir(parents=True)
 
     tasks = []
