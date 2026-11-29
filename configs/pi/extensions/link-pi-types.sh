@@ -12,8 +12,15 @@ if [[ -z "$PI_BIN" ]]; then
     exit 1
 fi
 
-# npm 全局 bin 是指向包内 dist/cli.js 的软链，解析后取包根目录
-PI_PKG="$(cd "$(dirname "$(readlink -f "$PI_BIN")")/.." && pwd)"
+# npm 全局 bin 指向包内入口（层数随版本变化），向上找到含 package.json 的包根
+PI_PKG="$(dirname "$(readlink -f "$PI_BIN")")"
+while [[ ! -f "${PI_PKG}/package.json" ]]; do
+    PI_PKG="$(dirname "${PI_PKG}")"
+    if [[ "${PI_PKG}" == "/" ]]; then
+        echo "错误: 从 ${PI_BIN} 向上未找到 pi 包根" >&2
+        exit 1
+    fi
+done
 PI_AI_PKG="$PI_PKG/node_modules/@earendil-works/pi-ai"
 TUI_PKG="$PI_PKG/node_modules/@earendil-works/pi-tui"
 
