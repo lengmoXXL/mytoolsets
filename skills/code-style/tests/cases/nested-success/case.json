@@ -1,8 +1,16 @@
 {
-  "rule": "Control Flow Resolves Each Case Early",
-  "expected": {
-    "location": "config.go, loadConfig's nested `if err == nil { ... } else { return nil, err }` success path",
-    "rule": "Control Flow Resolves Each Case Early",
-    "reason": "Each else branch returns an error; converting them to early returns keeps the success path at the top indentation level."
-  }
+  "problem": "config.go, loadConfig's nested `if err == nil { ... } else { return nil, err }` success path. Each else branch returns an error; converting them to early returns keeps the success path at the top indentation level.",
+  "asserts": [
+    {
+      "name": "common-rules plus Control Flow Resolves Each Case Early",
+      "rules": [
+        "Control Flow Resolves Each Case Early"
+      ],
+      "expect": "report"
+    },
+    {
+      "name": "common-rules",
+      "expect": "no-report"
+    }
+  ]
 }

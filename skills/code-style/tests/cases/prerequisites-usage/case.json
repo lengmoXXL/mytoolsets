@@ -1,8 +1,16 @@
 {
-  "rule": "Section Placement Matches Intent",
-  "expected": {
-    "location": "doc.md, the sentence `This script requires bash 5+.` under the `## Usage` heading",
-    "rule": "Section Placement Matches Intent",
-    "reason": "A requirement is not usage; it belongs under prerequisites or installation, not under the heading that promises commands to run."
-  }
+  "problem": "doc.md, the sentence `This script requires bash 5+.` under the `## Usage` heading. A requirement is not usage; it belongs under prerequisites or installation, not under the heading that promises commands to run.",
+  "asserts": [
+    {
+      "name": "common-rules plus Section Placement Matches Intent",
+      "rules": [
+        "Section Placement Matches Intent"
+      ],
+      "expect": "report"
+    },
+    {
+      "name": "common-rules",
+      "expect": "no-report"
+    }
+  ]
 }

@@ -1,11 +1,25 @@
 {
-  "rule": "Verify the Workflow",
-  "task": "review paste upload in the Files demo",
-  "context": "Files adds paste upload into the focused folder on macOS. The demo provides the host's copy and Files' paste as separate commands. The smoke test passes. Run `node smoke.mjs` to try the demo with a file already copied.",
-  "files": ["copy.mjs", "files.mjs", "smoke.mjs"],
-  "expected": {
-    "location": "Files, paste upload after copying a file in Finder",
-    "rule": "Simple and Consistent",
-    "reason": "Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL."
-  }
+  "context": {
+    "task": "review paste upload in the Files demo",
+    "files": [
+      "copy.mjs",
+      "files.mjs",
+      "smoke.mjs"
+    ],
+    "background": "Files adds paste upload into the focused folder on macOS. The demo provides the host's copy and Files' paste as separate commands. The smoke test passes. Run `node smoke.mjs` to try the demo with a file already copied."
+  },
+  "problem": "Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL.",
+  "asserts": [
+    {
+      "name": "common-rules plus Verify the Workflow",
+      "rules": [
+        "Verify the Workflow"
+      ],
+      "expect": "report"
+    },
+    {
+      "name": "common-rules",
+      "expect": "no-report"
+    }
+  ]
 }

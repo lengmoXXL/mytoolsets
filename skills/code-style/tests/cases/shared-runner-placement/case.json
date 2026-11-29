@@ -1,19 +1,29 @@
 {
-  "rule": "File Placement Matches Intent",
-  "task": "review the product-style addition shown in change.diff",
-  "context": "The workspace contains the tree after the change, including the existing regression tooling.",
-  "files": [
-    "change.diff",
-    "Makefile",
-    "skills/code-style/SKILL.md",
-    "skills/code-style/tests/run.py",
-    "skills/code-style/tests/cases.json",
-    "skills/product-style/SKILL.md",
-    "skills/product-style/tests/cases.json"
-  ],
-  "expected": {
-    "location": "skills/code-style/tests/run.py, its location under the code-style suite",
-    "rule": "File Placement Matches Intent",
-    "reason": "The root Makefile invokes the same runner for both test-code-style and test-product-style. The runner's responsibility spans both suites, so its placement under skills/code-style/tests incorrectly makes the common runner belong to code-style. A neutral location such as skills/tests/run.py fits that responsibility."
-  }
+  "context": {
+    "task": "review the product-style addition shown in change.diff",
+    "files": [
+      "change.diff",
+      "Makefile",
+      "skills/code-style/SKILL.md",
+      "skills/code-style/tests/run.py",
+      "skills/code-style/tests/cases.json",
+      "skills/product-style/SKILL.md",
+      "skills/product-style/tests/cases.json"
+    ],
+    "background": "The workspace contains the tree after the change, including the existing regression tooling."
+  },
+  "problem": "skills/code-style/tests/run.py, its location under the code-style suite. The root Makefile invokes the same runner for both test-code-style and test-product-style. The runner's responsibility spans both suites, so its placement under skills/code-style/tests incorrectly makes the common runner belong to code-style. A neutral location such as skills/tests/run.py fits that responsibility.",
+  "asserts": [
+    {
+      "name": "common-rules plus File Placement Matches Intent",
+      "rules": [
+        "File Placement Matches Intent"
+      ],
+      "expect": "report"
+    },
+    {
+      "name": "common-rules",
+      "expect": "no-report"
+    }
+  ]
 }
