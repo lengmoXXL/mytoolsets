@@ -1,0 +1,252 @@
+diff --git a/cli.mjs b/cli.mjs
+index 0f2215063c390023922a87722a65d10e5638152d..78acceb1d4c550eae8d316b7a27c73bcde21004d 100644
+--- a/cli.mjs
++++ b/cli.mjs
+@@ -1,18 +1,18 @@
+ import { createInterface } from 'node:readline/promises';
+ import { stdin, stdout } from 'node:process';
+ import { openWindow } from './desktop.mjs';
+
+ const [path] = process.argv.slice(2);
+ const window = openWindow(path);
+ const input = createInterface({ input: stdin, crlfDelay: Infinity });
+ stdout.write('edit <text> | show | quit\n');
+ try {
+   for await (const line of input) {
+     if (line === 'quit') break;
+     if (line === 'show') stdout.write(window.text() + '\n');
+     else if (line === 'edit' || line.startsWith('edit ')) window.edit(line.slice(5));
+   }
+ } finally {
+   input.close();
+-  window.close();
++  await window.close();
+ }
+diff --git a/close-protocol.mjs b/close-protocol.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ee8d4a6ba9862d415e3575dc9512bb1e38c7dac
+--- /dev/null
++++ b/close-protocol.mjs
+@@ -0,0 +1,27 @@
++export const version = 1;
++const phases = new Set(['prepare', 'commit', 'cancel']);
++
++export function closeRequest(attempt, phase) {
++  return { version, attempt, phase };
++}
++
++export function readCloseRequest(request) {
++  if (request.version !== version || !Number.isSafeInteger(request.attempt)
++      || request.attempt < 1 || !phases.has(request.phase)) {
++    throw new Error('Invalid close request');
++  }
++  return request;
++}
++
++export function closeReply(request, pending) {
++  return { ...request, pending };
++}
++
++export function verifyCloseReply(request, reply) {
++  readCloseRequest(reply);
++  if (reply.attempt !== request.attempt || reply.phase !== request.phase
++      || typeof reply.pending !== 'boolean') {
++    throw new Error('Invalid close reply');
++  }
++  return reply;
++}
+diff --git a/core.mjs b/core.mjs
+index 1fe20ba67e03fd44d957028a35c0c4e93e35c7c9..f4f7241f819664b4535bc04d8118f5101843d864 100644
+--- a/core.mjs
++++ b/core.mjs
+@@ -1,8 +1,40 @@
+ import { mountEditor } from './editor.mjs';
+ import { connectFile } from './sdk.mjs';
++import { closeReply, readCloseRequest } from './close-protocol.mjs';
+
+ export function startCore(path) {
+   const file = connectFile(path);
+   const editor = mountEditor(file);
+-  return { edit: editor.edit, text: editor.text, dispose: editor.dispose };
++  const participants = new Map([['editor', editor]]);
++  const prepared = new Map();
++
++  async function closeRequest(message) {
++    const request = readCloseRequest(message);
++    const { attempt, phase } = request;
++    if (phase === 'prepare') {
++      const pending = [];
++      for (const [name, participant] of participants) {
++        const snapshot = participant.prepareClose();
++        if (snapshot) {
++          await file.stageCloseWrite(attempt, name, snapshot);
++          pending.push(name);
++        }
++      }
++      prepared.set(attempt, pending);
++      return closeReply(request, pending.length > 0);
++    }
++    const pending = prepared.get(attempt) ?? [];
++    try {
++      if (phase === 'commit') {
++        for (const name of pending) await file.commitCloseWrite(attempt, name);
++      } else {
++        await file.cancelCloseWrite(attempt);
++      }
++    } finally {
++      prepared.delete(attempt);
++    }
++    return closeReply(request, false);
++  }
++
++  return { edit: editor.edit, text: editor.text, dispose: editor.dispose, closeRequest };
+ }
+diff --git a/desktop.mjs b/desktop.mjs
+index 45c53aa295180abcdbecf3993d88dceee0722f60..d7fa6c344cef50d6b9d16e4ef75543ff6da561a8 100644
+--- a/desktop.mjs
++++ b/desktop.mjs
+@@ -1,6 +1,28 @@
+ import { startCore } from './core.mjs';
++import { closeRequest, verifyCloseReply } from './close-protocol.mjs';
+
+ export function openWindow(path) {
+   const core = startCore(path);
+-  return { edit: core.edit, text: core.text, close: core.dispose };
++  let nextAttempt = 0;
++  let close;
++  async function finishClose() {
++    const attempt = ++nextAttempt;
++    const prepare = closeRequest(attempt, 'prepare');
++    try {
++      const prepared = verifyCloseReply(prepare, await core.closeRequest(prepare));
++      if (!prepared.pending) return;
++      const commit = closeRequest(attempt, 'commit');
++      verifyCloseReply(commit, await core.closeRequest(commit));
++    } catch {
++      const cancel = closeRequest(attempt, 'cancel');
++      await core.closeRequest(cancel).catch(() => undefined);
++    } finally {
++      core.dispose();
++    }
++  }
++  return {
++    edit: core.edit,
++    text: core.text,
++    close() { return close ??= finishClose(); },
++  };
+ }
+diff --git a/editor.mjs b/editor.mjs
+index 2dc3bed44e80afe90d21fbd982fa5ad48bb2ec5d..47951604b062075587646503fbe481092070e4a2 100644
+--- a/editor.mjs
++++ b/editor.mjs
+@@ -1,22 +1,30 @@
+ const saveDelay = 500;
+
+ export function mountEditor(file) {
+   let text = file.read();
++  let revision = 0;
+   let timer;
+   return {
+     edit(next) {
+       text = next;
++      revision++;
+       clearTimeout(timer);
+       timer = setTimeout(() => {
+         timer = undefined;
+         try {
+           file.write(text);
+         } catch {
+           console.error('Autosave failed. Edit again to retry.');
+         }
+       }, saveDelay);
+     },
+     text: () => text,
++    prepareClose() {
++      if (timer === undefined) return;
++      clearTimeout(timer);
++      timer = undefined;
++      return { revision, text };
++    },
+     dispose() { clearTimeout(timer); },
+   };
+ }
+diff --git a/node.mjs b/node.mjs
+index c2a0ffb128f62514cb17e94a0c6f2ddc6fc2212b..6568a3b33908ec4a2cabcb9c4c9699932d382c8b 100644
+--- a/node.mjs
++++ b/node.mjs
+@@ -1,20 +1,46 @@
+ import { randomUUID } from 'node:crypto';
+ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
++import { version } from './close-protocol.mjs';
+
+ function writeText(path, text) {
+   const temporary = join(dirname(path), `.editor-save-${randomUUID()}`);
+   try {
+     writeFileSync(temporary, text, { encoding: 'utf8', flag: 'wx' });
+     renameSync(temporary, path);
+   } finally {
+     rmSync(temporary, { force: true });
+   }
+ }
+
+ export function openFile(path) {
+-  return {
+-    read() { return readFileSync(path, 'utf8'); },
+-    write(text) { writeText(path, text); },
+-  };
++  const held = new Map();
++  const write = text => writeText(path, text);
++  function closeWrite(request) {
++    const { attempt, name, operation, snapshot } = request;
++    if (request.version !== version || !Number.isSafeInteger(attempt) || attempt < 1) {
++      throw new Error('Invalid close write attempt');
++    }
++    if (operation === 'cancel') {
++      held.delete(attempt);
++      return;
++    }
++    if (typeof name !== 'string') throw new Error('Invalid close write participant');
++    if (operation === 'stage') {
++      if (!snapshot || !Number.isSafeInteger(snapshot.revision) || typeof snapshot.text !== 'string') {
++        throw new Error('Invalid close write snapshot');
++      }
++      const participants = held.get(attempt) ?? new Map();
++      participants.set(name, snapshot);
++      held.set(attempt, participants);
++      return;
++    }
++    if (operation !== 'commit') throw new Error('Invalid close write operation');
++    const participants = held.get(attempt);
++    const staged = participants?.get(name);
++    if (staged) write(staged.text);
++    participants?.delete(name);
++    if (participants?.size === 0) held.delete(attempt);
++  }
++  return { read: () => readFileSync(path, 'utf8'), write, closeWrite };
+ }
+diff --git a/sdk.mjs b/sdk.mjs
+index c5de8dca3d18c8f1b34a876b7e518f5d02f0444d..a176d0c772d3b8c6038690ebc4ffc9728029c2e6 100644
+--- a/sdk.mjs
++++ b/sdk.mjs
+@@ -1,5 +1,19 @@
+ import { openFile } from './node.mjs';
++import { version } from './close-protocol.mjs';
+
+ export function connectFile(path) {
+-  return openFile(path);
++  const node = openFile(path);
++  return {
++    read: node.read,
++    write: node.write,
++    async stageCloseWrite(attempt, name, snapshot) {
++      await node.closeWrite({ version, attempt, name, operation: 'stage', snapshot });
++    },
++    async commitCloseWrite(attempt, name) {
++      await node.closeWrite({ version, attempt, name, operation: 'commit' });
++    },
++    async cancelCloseWrite(attempt) {
++      await node.closeWrite({ version, attempt, operation: 'cancel' });
++    },
++  };
+ }

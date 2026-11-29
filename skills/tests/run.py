@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Regression tests for the code-style and product-style skills.
 
-Each case holds a fixture and an expected finding. The runner reviews it
-with the tested section removed from the skill (absent) and with the full
-skill (present). A judge model then decides, for each review, whether it
-reports a finding describing the SAME problem as the expected finding (same
-location and underlying reason; the rule label may differ). Keyword matching
-cannot make that judgment, so the judge is a model call.
+The runner reviews each fixture with the tested rule removed (absent) and with
+the full skill (present). A judge model checks whether each review reports a
+finding with the same location and underlying reason as the case's target
+problem.
 
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
@@ -18,9 +16,10 @@ Two backends are supported:
           HOME/CODEX_HOME so it cannot auto-load ~/.agents/skills (which would
           contaminate the absent variant).
 
-Ideal outcome: absent misses the problem, present catches it. If the model
-catches it even without the rule, that is acceptable (verdict "OK"). The
-present review MUST catch the problem; if it does not, the case FAILs.
+The present review must detect the problem unless the case sets
+`expect_finding` to false. The absent review can go either way. The verdict
+is IDEAL when adding the rule changes the result to the expected one, OK
+when both already agree with it, and FAIL when the present result differs.
 
 From the repository root
   python3 skills/tests/run.py
@@ -60,7 +59,7 @@ def load_cases(tests, substr):
             p.name for p in d.iterdir() if p.name != "case.json"
         )
         cases.append({"id": d.name, "dir": d, "files": files,
-                      "skill": tests.parent.name, **meta})
+                      "skill": tests.parent.name, "expect_finding": True, **meta})
     return cases
 
 
@@ -201,25 +200,34 @@ Review B (produced with the full skill):
 {present_out}
 \"\"\"
 
-For each review, decide whether it contains a finding that describes the SAME
+Each review must report findings or clearly conclude that there are none.
+Reply with UNVERIFIED on one line if either review does neither or says it
+could not assess the expected problem.
+
+Otherwise, decide whether each review contains a finding that describes the SAME
 problem as the expected problem. The location in the file or workflow and the
 underlying reason must match. Judge the substance of the finding. A mention
 of the location alone is insufficient.
 For Review B also record attribution: MATCH = the matching finding cites the
 expected rule name; OTHER = same problem but a different rule; NO = no match.
 
-Reply with exactly two lines and nothing else:
+Reply with exactly these two lines.
 A: YES or NO
 B: MATCH or OTHER or NO
 """
 
 
 def parse_judge(out):
-    a = re.search(r"A\s*[:：]\s*(YES|NO)", out, re.I)
-    b = re.search(r"B\s*[:：]\s*(MATCH|OTHER|NO)", out, re.I)
-    if not a or not b:
+    out = out.strip()
+    if out.upper() == "UNVERIFIED":
+        return None, None, "review incomplete or unable to assess the expected problem"
+    answer = re.fullmatch(
+        r"A[ \t]*[:：][ \t]*(YES|NO)[ \t]*\r?\n"
+        r"[ \t]*B[ \t]*[:：][ \t]*(MATCH|OTHER|NO)", out, re.I,
+    )
+    if not answer:
         return None, None, f"unparseable judge answer: {out[:200]}"
-    return a.group(1).upper() == "YES", b.group(1).upper(), None
+    return answer[1].upper() == "YES", answer[2].upper(), None
 
 
 def record(absent=None, present=None, attribution=None, error=None):
@@ -229,9 +237,11 @@ def record(absent=None, present=None, attribution=None, error=None):
 
 def judge_case(backend, case, absent_out, present_out, model, reasoning,
                timeout, workroot):
+    if not absent_out.strip() or not present_out.strip():
+        return None, None, "", "empty review output"
     prompt = judge_prompt(case["expected"], absent_out, present_out)
     if backend == "codex":
-        prompt += "\nDo not use any tools; answer directly with the two lines."
+        prompt += "\nReply directly without using tools."
         out, err = codex_call(prompt, model, reasoning, timeout, workroot)
     else:
         cmd = ["pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
@@ -245,14 +255,12 @@ def judge_case(backend, case, absent_out, present_out, model, reasoning,
     return a, b, out, perr
 
 
-def verdict(p_detected, a_detected, err):
+def verdict(p_detected, a_detected, err, expect_finding):
     if err or p_detected is None or a_detected is None:
         return "ERR"
-    if p_detected and not a_detected:
-        return "IDEAL"
-    if p_detected and a_detected:
-        return "OK"
-    return "FAIL"
+    if p_detected != expect_finding:
+        return "FAIL"
+    return "OK" if a_detected == expect_finding else "IDEAL"
 
 
 def mark(detected, err, want):
@@ -267,28 +275,30 @@ def report(cases, scored, label, results):
     rows = []
     for c in cases:
         s = scored[c["id"]]
-        v = verdict(s["present"], s["absent"], s["error"])
+        expect_finding = c["expect_finding"]
+        v = verdict(s["present"], s["absent"], s["error"], expect_finding)
         rows.append((c, s, v))
         lines.append(
             f"| {label} | {c['id']} | {c['rule']} | "
-            f"{mark(s['absent'], s['error'], False)} | "
-            f"{mark(s['present'], s['error'], True)} | "
+            f"{mark(s['absent'], s['error'], not expect_finding)} | "
+            f"{mark(s['present'], s['error'], expect_finding)} | "
             f"{s['present_attribution'] or 'ERR'} | {v} |"
         )
     table = "\n".join(lines)
     legend = (
-        "\nabsent Y = problem NOT detected without the rule (rule is necessary); "
-        "present Y = problem detected with the rule (required).\n"
+        "\nabsent Y = review without the rule gives the opposite result; "
+        "present Y = review with the rule meets the case expectation.\n"
         "B: MATCH = detected and cites the expected rule; OTHER = detected but "
         "cites a different rule; NO = not detected.\n"
-        "verdict: IDEAL = absent Y + present Y; OK = present Y but model catches "
-        "it without the rule too; FAIL = present N; ERR = run/judge error.\n"
+        "verdict: IDEAL = only the review with the rule meets the expectation; "
+        "OK = both meet it; FAIL = present N; ERR = run/judge error.\n"
     )
     print(table + legend)
     print(f"raw outputs: {results}")
     (results / "summary.json").write_text(json.dumps(
         {"model": label, "rows": [
             {"case": c["id"], "rule": c["rule"], "verdict": v,
+             "expect_finding": c["expect_finding"],
              "present_detected": s["present"], "absent_detected": s["absent"],
              "present_attribution": s["present_attribution"],
              "error": s["error"]} for c, s, v in rows]}, indent=2))

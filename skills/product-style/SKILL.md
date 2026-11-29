@@ -30,6 +30,25 @@ the visible cue that already conveys it. Add the smallest recognizable cue for
 any remaining gap. Use words when the user needs a choice, consequence, or
 recovery step explained.
 
+### Proportionate Edge-Case Fixes
+
+Use the user's goal, typical flow, and what the interface promises to judge the
+impact of an edge case. If the user ends a flow during its ordinary wait, check
+what the interface promised about work still in progress. Treat loss of unfinished
+work as minor when the last completed result is intact and the interface made no
+completion promise. Apply the same test when the implementation makes a
+best-effort attempt to finish the work. Require feedback or recovery for an
+unmet promise, a disrupted normal flow, or damage to a completed result.
+
+Skip cases with no meaningful effect. Mention a minor trade-off outside the
+finding format only when the user needs it to make a choice. Such observations
+are non-blocking in `refine`. Fix a minor case only with a small, local change
+that preserves surrounding behavior and shared contracts.
+
+If a proposed fix adds disproportionate code or cross-component coordination
+for such a case, flag the added scope. Simplify or revert the excess when
+fixing, and retain independent fixes.
+
 ## Findings
 
 State any part of the workflow you could not verify.
