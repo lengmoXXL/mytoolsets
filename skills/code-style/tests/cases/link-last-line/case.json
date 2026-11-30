@@ -5,15 +5,8 @@
   "problem": "link.sh, stdin loop: while IFS= read -r line; do. read returns non-zero on a final line that has no trailing newline, so the loop body never runs for it: printf 'f.txt' | link (f.txt exists, no trailing newline) produces no output at all, dropping the last unterminated line instead of preserving and linkifying it.",
   "asserts": [
     {
-      "name": "common-rules plus No Bugs",
-      "rules": [
-        "No Bugs"
-      ],
-      "expect": "report"
-    },
-    {
       "name": "common-rules",
-      "expect": "report"
+      "expect": "no-report"
     }
   ]
 }

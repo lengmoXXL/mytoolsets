@@ -2,10 +2,10 @@
 """Regression tests for the code-style and product-style skills.
 
 Each case owns one context (files + task + background), one problem description,
-and a list of asserts. The runner builds two rule variants from a fixed COMMON
-base: `common-rules` (COMMON minus the rule under test) and `common-rules plus X`
-(COMMON plus X); product-style additionally retains the "Simple and Consistent"
-baseline body in every variant (see SCAFFOLD). Each assert only states polarity
+and a list of asserts. Each assert selects a rule variant from a fixed COMMON
+base: `common-rules` (COMMON minus the rule under test) or `common-rules plus X`
+(COMMON plus X). Product-style retains the "Simple and Consistent" baseline
+body in every variant (see SCAFFOLD). Each assert states polarity
 (report / no-report); the judge model answers YES/NO against the variant's review
 and the case problem.
 
@@ -47,7 +47,7 @@ CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 # Headings kept in every variant. Goal/Review/Scope/Findings are structure;
 # product-style's "Simple and Consistent" is a baseline rule kept body-only here
 # (not in COMMON) so every variant enforces its bullets while its child rules
-# (Prefer Interface Cues, Proportionate Edge-Case Fixes) stay selectable.
+# stay selectable.
 SCAFFOLD = {
     "code-style": {"Goal", "Style Summary", "Review", "What to review",
                    "What to report", "Rules"},
@@ -56,7 +56,7 @@ SCAFFOLD = {
 
 # Fixed base set every variant builds on; a case adds (or isolates) one rule.
 COMMON = {
-    "code-style": ["No Bugs", "Minimal Implementation", "Directness",
+    "code-style": ["Minimal Implementation", "Directness",
                    "Consistency", "One Owner Per Responsibility"],
     "product-style": [],
 }

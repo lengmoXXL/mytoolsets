@@ -1,14 +1,15 @@
 ---
 name: code-style
-description: Minimalist style review for code, scripts, configuration, and documentation. Use when asked to check code or doc style, review whether changes are necessary, enforce minimal implementation, or inspect changed files for unnecessary helpers, structure, control flow, comments, abstraction, compatibility logic, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, unrequested documentation, or behavior that breaks on real inputs and boundaries.
+description: Simplify code, scripts, and configuration while preserving behavior. Use when asked to check code or doc style, enforce minimal implementation, or inspect changed files for unnecessary helpers, structure, control flow, comments, abstraction, compatibility logic, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, or unrequested documentation.
 ---
 
 # Code Style
 
 ## Goal
 
-Review code, scripts, configuration, and documentation so that the code
-accurately expresses its intent and follows a consistent, minimal style.
+Simplify the implementation while preserving the observable behavior of the
+version under review. Make documentation easier to read while preserving its
+meaning. Bug fixes change behavior, so ignore bugs you notice during the review.
 
 ## Style Summary
 
@@ -16,8 +17,8 @@ The style is minimal and direct: every unit, state, and step serves a stated
 requirement; work happens where a reader following the call flow expects it;
 the same concept uses the same representation; each responsibility has one
 owner; structure mirrors containment and keeps related things together;
-information is ordered by dependency; code explains itself rather than
-leaning on comments; and behavior holds on real inputs and boundaries.
+information is ordered by dependency. Names and structure make the code
+self-explanatory.
 
 ## Review
 
@@ -59,14 +60,11 @@ changes, validation, and any remaining findings.
 
 ## Rules
 
-### No Bugs
+### Preserve Behavior
 
-Style never excuses broken behavior. Exercise the change against its real
-inputs and boundaries: empty or missing input, root and edge values,
-unterminated or trailing data, quoting and escaping, off-by-one, and platform
-differences. Report any input whose behavior deviates from the stated intent
-as a finding, even when every style rule passes. Verify by running the code or
-tracing concrete values, not by assuming the happy path.
+Trace each proposed simplification to the affected callers. Check that the same
+inputs produce the same outputs, errors, and side effects. A simplification that
+requires a change to the product's behavior belongs in product review.
 
 ### Minimal Implementation
 
@@ -88,31 +86,11 @@ test against the supported behavior rather than retaining a branch just because
 a test exercises it. For each finding, name the triggering state and explain
 which guarantee or caller contract makes the separate path unnecessary.
 
-### Verify the Requirement for New Behavior
-
-For each new behavior, identify the user request, existing contract, or
-technical dependency of the requested outcome that requires it, and check that
-the requirement applies at the entry point where the behavior is added. When a
-branch comes from a test, build, or local verification constraint, compare the
-same normal invocation with and without its trigger and flag any runtime
-behavior change without a requirement that applies to that caller.
-
-### Surface Simplifications That Change Behavior
-
-When removing an existing behavior would eliminate a branch, state, or
-abstraction, trace the behavior to the caller that observes it and use the
-user's decisions and supported caller contracts to determine whether it is
-required. If the choice is open, report it as a decision for the user, stating
-the triggering scenario, what happens with each choice, and what code becomes
-unnecessary if the behavior is dropped; ask before changing that behavior and
-continue with independent fixes.
-
 ### Compatibility Logic
 
-Keep compatibility when the user's request, an established contract, a supported
-caller, or a supported configuration requires it; flag speculative fallbacks,
-shims, legacy paths, version and platform checks, aliases, migrations, and
-tolerance for old formats.
+Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
+migrations, and tolerance for old formats that can be removed without changing
+behavior for supported callers and configurations.
 
 ### Unrequested Documentation
 
