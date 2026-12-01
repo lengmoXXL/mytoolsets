@@ -5,7 +5,7 @@
     "hyperlinks": true
   },
   "defaultProvider": "qwen-token-plan-cn",
-  "defaultModel": "deepseek-v4.1-flash-1017",
+  "defaultModel": "qwen4-max",
   "subagents": {
     "disableBuiltins": true
   },
