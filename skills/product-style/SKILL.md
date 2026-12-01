@@ -8,10 +8,12 @@ description: Simplify observable behavior in terminal and desktop products (CLI,
 ## Scope
 
 Review the product's observable behavior through its screens, workflows, and
-public interfaces. Look for simpler actions, choices, and results that serve
-the user's goal.
+public interfaces. Use the scope the user names. Otherwise review the whole
+affected feature from entry to exit, including its states and the surfaces that
+share its keys, terms, and confirmations.
 
-Use the scope the user names. Otherwise review the whole affected feature from entry to exit, including its states and the surfaces that share its keys, terms, and confirmations.
+When briefing a subagent, summarize only the goals and constraints the user
+stated, in plain terms. Supply review context separately.
 
 ## Verify the Workflow
 
@@ -24,18 +26,17 @@ When a test or demo prepares an input or state, trace the ordinary action and so
 Report an observable bug as a finding when it causes substantial harm to users
 or can be fixed with a small, local change that preserves surrounding behavior
 and shared contracts. Describe what triggers it and what happens. Mention other
-bugs in non-blocking notes outside the finding format and leave them out of
-style fixes.
+bugs in non-blocking notes when the requested reporting scope permits. Limit
+fixes for bugs to reportable findings.
 
 ## Proportionate Edge-Case Fixes
 
-Use the user's goal, typical flow, and what the interface promises to judge the
-impact of an edge case. If the user ends a flow during its ordinary wait, check
-what the interface promised about work still in progress. Treat loss of unfinished
-work as minor when the last completed result is intact and the interface made no
-completion promise. Apply the same test when the implementation makes a
-best-effort attempt to finish the work. When a bug warrants a finding, identify
-any feedback or recovery the user needs for an unmet promise, a disrupted normal
+Judge an edge case against the user's goal, the typical flow, and the
+interface's promises. When a user ends a flow during its ordinary wait or the
+product attempts to finish the work on a best-effort basis, treat loss of
+unfinished work as minor if the last completed result is intact and the
+interface made no completion promise. For a reportable bug, identify the
+feedback or recovery the user needs after an unmet promise, a disrupted normal
 flow, or damage to a completed result.
 
 Mention a minor trade-off as a non-blocking note only when the user needs it to
@@ -43,8 +44,12 @@ make a choice.
 
 ## Simple and Consistent
 
-- **Simple.** Every screen, state, step, and prompt earns its place by serving the user's goal. Flag what serves none.
-- **Consistent.** The same action uses the same key, the same thing the same term, the same kind of choice the same confirmation. Flag a second convention where one already serves.
+- **Simple.** Find the smallest workflow that serves the user's goal. Remove
+  unnecessary screens, states, steps, and prompts before refining controls and
+  messages.
+- **Consistent.** The same action uses the same key, the same thing the same
+  term, and the same kind of choice the same confirmation. Flag a second
+  convention where one already serves.
 
 ### Orthogonal Interfaces
 
@@ -56,10 +61,13 @@ visible.
 
 ### Verify the Requirement for New Behavior
 
-Identify the user need or public contract each new behavior serves. Flag
-deliberate additions that serve neither. Check usual invocations and defaults
-for side effects, including effects from test settings. Apply the Bugs rule
-to unintended behavior changes.
+Check which stated requirement or public contract would fail if an added
+workflow were removed. If the remaining flow meets them all, report one finding
+that names the controls, steps, or states to remove and describes how users
+would still reach the required outcome.
+
+Check usual invocations and defaults for side effects, including effects from
+test settings. Apply the Bugs rule to unintended behavior changes.
 
 ### Prefer Interface Cues
 

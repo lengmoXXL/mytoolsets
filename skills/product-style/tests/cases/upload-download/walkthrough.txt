@@ -1,0 +1,62 @@
+Desktop test record for the proposed design. Sample names and paths are
+shortened. The footer shows one transfer at a time.
+
+The Files pane shows a column per directory. Right-clicking a file offers
+「下载到 Downloads」. The directory column has no visible upload command.
+
+Uninterrupted large-file transfers
+
+The plugin copies file data in blocks of up to 4 MiB. In one desktop run,
+Command-V uploaded a file of 64 MiB plus 19 bytes to the focused directory.
+Pressing D on the uploaded file downloaded it to Downloads. Both commands
+completed without further input, and both saved files matched the source's
+SHA-256.
+
+Clipboard text upload
+
+Focus the target directory in normal mode and press Command-V with plain text
+on the clipboard. The footer shows 「上传完成 clipboard-a1b2c3d4.txt → …/target」.
+The new TXT file appears in the column and contains the pasted text. Clicking
+the target in the footer expands its full path.
+
+Download with a name collision
+
+Right-click the uploaded file and choose 「下载到 Downloads」. A file with the
+same name already exists in Downloads. The footer shows
+「下载完成 clipboard-a1b2c3d4-1.txt → Downloads」. Downloads contains both files
+and the original is intact. The 「→ Downloads」 label shows the path on hover.
+It cannot be focused or clicked. The footer disappears after four seconds.
+
+Transfer recovery after reopening the app
+
+The recovery tests used files of 64 MiB plus 19 bytes. After a simulated app
+crash during upload, reopen Files and click 「继续」. Upload resumes from the
+saved byte count and finishes in the focused destination directory.
+
+During download, pause and continue, then reopen the app after the test
+interrupts the save reply. Click 「继续」. Downloads contains one completed
+numbered copy. In both tests, the saved file's SHA-256 matches the source.
+
+Source file changes during a paused download
+
+Select review.bin and press D. With the second read held by the test, the
+footer shows:
+
+  正在下载  review.bin  → Downloads
+  4.0 MiB / 12 MiB  [暂停]
+
+Click 「暂停」. While the read is pending, the footer shows:
+
+  正在暂停下载  review.bin  → Downloads
+  4.0 MiB / 12 MiB  [暂停 (disabled)]
+
+Release the read. The footer shows 「下载已暂停」 and offers 「放弃」 and
+「继续」. Shorten the source file to 1 KiB while paused, then click 「继续」.
+The footer returns to:
+
+  下载已暂停  review.bin  → Downloads
+  4.0 MiB / 12 MiB  [放弃]  [继续 (primary)]
+  源文件已变化，请放弃这次传输后重新开始
+
+Clicking 「继续」 again returns to the same state and warning. Clicking
+「放弃」 clears the footer. There is no review.bin in Downloads.
