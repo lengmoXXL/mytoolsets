@@ -30,7 +30,7 @@ configs/
 │   ├── nvim-ft.sh
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
-│   ├── pi.sh                  # Pi CLI（npm 固定版本）+ 配置与自研 extensions
+│   ├── pi.sh                  # Pi CLI（npm 固定版本）+ 配置、自研 extensions 与 refine skill
 │   ├── pi-auth.py             # auth.json 合并式更新（sync: skip，手动执行）
 │   ├── pj.sh
 │   ├── playwright.sh
@@ -108,10 +108,10 @@ configs/
 │   │   │   ├── flat-editor.ts.disabled
 │   │   │   ├── herdr-agent-state.ts  # herdr 状态上报集成（herdr 管理，升级时从 herdr integration install pi 重新同步）
 │   │   │   ├── link-pi-types.sh
-│   │   │   ├── refine.ts
-│   │   │   ├── test/
-│   │   │   │   └── refine.test.mjs
 │   │   │   └── tsconfig.json
+│   │   ├── skills/
+│   │   │   └── refine/
+│   │   │       └── SKILL.md
 │   │   └── themes/
 │   │       ├── gray.json
 │   │       └── gray-light.json

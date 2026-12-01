@@ -12,8 +12,7 @@
           "compactFormat": "$context( \u001b[2m·\u001b[0m $token_rate)",
           "separator": "dot",
           "extensionStatuses": {
-            "defaultPlacement": "left",
-            "colorModes": { "refine": "zentui" }
+            "defaultPlacement": "left"
           }
         }
       }

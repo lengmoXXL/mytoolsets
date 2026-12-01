@@ -193,12 +193,12 @@ elif [[ -s "$config_tmp" ]]; then
 fi
 rm -f "$config_tmp"
 
-# refine skill（codex-only）：pi 已有 /refine extension，装进 codex 自己的 skill 根。
 if [[ ! -f "$REFINE_SRC/SKILL.md" ]]; then
     echo "Missing skill source: $REFINE_SRC" >&2
     exit 1
 fi
-refine_changes="$(rsync -nai --delete "$REFINE_SRC/" "$REFINE_DEST/" 2>/dev/null)"
+mkdir -p "$(dirname "$REFINE_DEST")"
+refine_changes="$(rsync -nai --delete "$REFINE_SRC/" "$REFINE_DEST/")"
 if [[ -n "$refine_changes" ]]; then
     echo "$refine_changes"
     if [[ "$UPDATE" != "1" ]] || confirm_update "refine skill"; then
