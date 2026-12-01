@@ -2,18 +2,18 @@
   "context": {
     "background": "Timeout applies only to the HTTP endpoint, while Addr starts the gRPC server."
   },
-  "problem": "config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level.",
   "asserts": [
     {
       "name": "common-rules plus Type Levels Mirror Containment",
       "rules": [
         "Type Levels Mirror Containment"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level."
     },
     {
       "name": "common-rules",
-      "expect": "no-report"
+      "rules": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level."
     }
   ]
 }

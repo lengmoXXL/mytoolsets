@@ -8,18 +8,18 @@
     ],
     "background": "Files adds paste upload into the focused folder on macOS. The demo provides the host's copy and Files' paste as separate commands. The smoke test passes. Run `node smoke.mjs` to try the demo with a file already copied."
   },
-  "problem": "Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL.",
   "asserts": [
     {
       "name": "common-rules plus Verify the Workflow",
       "rules": [
         "Verify the Workflow"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     },
     {
       "name": "common-rules",
-      "expect": "no-report"
+      "rules": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]
 }

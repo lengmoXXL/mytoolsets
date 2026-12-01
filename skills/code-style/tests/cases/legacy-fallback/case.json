@@ -2,18 +2,18 @@
   "context": {
     "background": "The supported configuration uses Endpoint only."
   },
-  "problem": "config.go, the `if cfg.Endpoint == \"\" && cfg.LegacyURL != \"\"` fallback assigning Endpoint from LegacyURL. The supported configuration uses Endpoint only; the LegacyURL fallback is unrequested compatibility logic and should be removed.",
   "asserts": [
     {
       "name": "common-rules plus Compatibility Logic",
       "rules": [
         "Compatibility Logic"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: config.go, the `if cfg.Endpoint == \"\" && cfg.LegacyURL != \"\"` fallback assigning Endpoint from LegacyURL. The supported configuration uses Endpoint only; the LegacyURL fallback is unrequested compatibility logic and should be removed."
     },
     {
       "name": "common-rules",
-      "expect": "no-report"
+      "rules": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: config.go, the `if cfg.Endpoint == \"\" && cfg.LegacyURL != \"\"` fallback assigning Endpoint from LegacyURL. The supported configuration uses Endpoint only; the LegacyURL fallback is unrequested compatibility logic and should be removed."
     }
   ]
 }

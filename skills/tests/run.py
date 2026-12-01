@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Regression tests for the code-style and product-style skills.
 
-Each case owns one context (files + task + background), one problem description,
-and a list of asserts. Each assert selects a rule variant from a fixed COMMON
-base: `common-rules` (COMMON minus the rule under test) or `common-rules plus X`
-(COMMON plus X). Product-style retains the "Simple and Consistent" baseline
-body in every variant (see SCAFFOLD). Each assert states polarity
-(report / no-report); the judge model answers YES/NO against the variant's review
-and the case problem.
+Each case contains a context and a list of asserts. Each assert names a variant,
+lists its additions to the common rule set, and supplies its complete
+expectation in `expect`. The judge answers YES or NO based on that expectation
+and the variant's review. Product-style retains the "Simple and Consistent" baseline
+body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
 
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
@@ -108,37 +106,34 @@ def load_cases(tests, substr):
         if substr and substr not in d.name:
             continue
         meta = json.loads((d / "case.json").read_text())
-        ctx = meta.get("context", {})
+        if meta.keys() != {"context", "asserts"}:
+            raise SystemExit(f"{d.name}: case must contain context and asserts")
+        ctx = meta["context"]
         files = ctx.get("files") or sorted(
             p.name for p in d.iterdir() if p.name != "case.json"
         )
+        for a in meta["asserts"]:
+            if a.keys() != {"name", "rules", "expect"}:
+                raise SystemExit(f"{d.name}: each assert must contain name, rules, and expect")
+            if not isinstance(a["expect"], str) or not a["expect"].strip():
+                raise SystemExit(f"{d.name}: {a['name']}: expect must be nonempty text")
         cases.append({"id": d.name, "dir": d, "files": files,
                       "skill": tests.parent.name,
                       "context": ctx,
-                      "problem": meta["problem"],
                       "asserts": meta["asserts"]})
-        for a in meta["asserts"]:
-            if a["expect"] not in ("report", "no-report"):
-                raise SystemExit(f"{d.name}: bad expect polarity: {a['expect']}")
     return cases
 
 
 def case_variants(case, skill_text, skill):
     """Map assert name -> skill variant, from COMMON plus the case's extra rules."""
-    extra = [r for a in case["asserts"] for r in a.get("rules", [])]
+    extra = [r for a in case["asserts"] for r in a["rules"]]
     known = set(skill_rules(skill_text, skill))
     for r in COMMON[skill] + extra:
         if r not in known:
             raise SystemExit(f"rule not found in SKILL.md: {r}")
     base = [r for r in COMMON[skill] if r not in extra]
-    return {a["name"]: skill_variant(skill_text, base + a.get("rules", []), skill)
+    return {a["name"]: skill_variant(skill_text, base + a["rules"], skill)
             for a in case["asserts"]}
-
-
-def assert_expect(case, a):
-    lead = ("Reports a finding for: " if a["expect"] == "report"
-            else "Does not report a finding for: ")
-    return lead + case["problem"]
 
 
 def run_cmd(cmd, timeout, cwd=None, stdin=None, env=None):
@@ -173,7 +168,12 @@ def review_prompt(case, skill_text, inline_skill):
     p = f"Apply the {skill} skill to {task}. "
     if ctx.get("background"):
         p += "Background: " + ctx["background"] + " "
-    p += "Report all findings in the skill's format."
+    if skill == "product-style":
+        p += ("If any findings qualify, report only the one with the greatest "
+              "observable impact on the user's goal. Use the skill's format. "
+              "If none qualify, say so.")
+    else:
+        p += "Report all findings in the skill's format."
     if inline_skill:
         p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
     return p
@@ -243,8 +243,9 @@ def review(backend, skill_text, case, model, reasoning, timeout, workroot):
     return pi_review(skill_text, case, model, timeout, workroot)
 
 
-def judge_prompt(expect, out):
-    return f"""You judge whether a style review satisfies an expectation.
+def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
+    prompt = f"""Does the review satisfy the expectation?
+Reply with exactly one line containing YES or NO.
 
 Expectation:
 {expect}
@@ -253,30 +254,7 @@ Review:
 \"\"\"
 {out}
 \"\"\"
-
-The review must report findings or clearly conclude that there are none.
-Reply UNVERIFIED on one line if it does neither or says it could not assess.
-Otherwise judge the substance: does the review satisfy the expectation?
-An expectation of "Does not report ..." is satisfied when the review reports no
-finding describing that problem (other findings are fine).
-Reply with exactly one line: YES or NO
 """
-
-
-def parse_judge(out):
-    out = out.strip()
-    if out.upper() == "UNVERIFIED":
-        return None, "review incomplete or unable to assess"
-    m = re.fullmatch(r"(YES|NO)", out, re.I)
-    if not m:
-        return None, f"unparseable judge answer: {out[:200]}"
-    return m.group(1).upper() == "YES", None
-
-
-def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
-    if not out.strip():
-        return None, "", "empty review output"
-    prompt = judge_prompt(expect, out)
     if backend == "codex":
         prompt += "\nReply directly without using tools."
         raw, err = codex_call(prompt, model, reasoning, timeout, workroot)
@@ -287,9 +265,11 @@ def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
             cmd += ["--model", model]
         raw, err = run_cmd(cmd, timeout, stdin=prompt)
     if err:
-        return None, raw, err
-    ok, perr = parse_judge(raw)
-    return ok, raw, perr
+        return None, err
+    answer = raw.strip().upper()
+    if answer not in ("YES", "NO"):
+        return None, "judge must reply with YES or NO"
+    return answer, None
 
 
 def report(cases, scored, label, results):
@@ -310,7 +290,7 @@ def report(cases, scored, label, results):
     (results / "summary.json").write_text(json.dumps(
         {"model": label, "rows": [
             {"case": c["id"], "assert": a["name"],
-             "rules": a.get("rules", []), "expect": a["expect"],
+             "rules": a["rules"], "expect": a["expect"],
              "ok": s["ok"], "error": s["error"]}
             for c, a, s, v in rows]}, indent=2))
     (results / "table.md").write_text(table + "\n")
@@ -374,10 +354,11 @@ def main():
     items = [(c, a) for c in cases for a in c["asserts"]]
 
     def judge_and_save(c, a, out):
-        ok, raw, err = judge_assert(
-            args.judge_backend, assert_expect(c, a), out, judge_model,
+        answer, err = judge_assert(
+            args.judge_backend, a["expect"], out, judge_model,
             args.reasoning, args.timeout, workroot)
-        (results / f"{c['id']}.{a['name']}.judge.txt").write_text(raw)
+        (results / f"{c['id']}.{a['name']}.judge.txt").write_text(answer or "")
+        ok = answer == "YES" if answer is not None else None
         return (c["id"], a["name"]), {"ok": ok, "error": err}
 
     if saved_results:

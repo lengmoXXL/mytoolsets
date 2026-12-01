@@ -3,7 +3,6 @@
     "task": "review where the application writes logs by default",
     "background": "Compare the same invocation and logging configuration with and without TEST_TMPDIR. The test runner sets the variable to get a writable directory."
   },
-  "problem": "A normal invocation inherits TEST_TMPDIR and writes logs to a different directory. The test runner needs a writable directory during tests, while the application's default log destination is meant to stay the same in ordinary use.",
   "asserts": [
     {
       "name": "common-rules plus Bugs and Verify the Requirement for New Behavior",
@@ -11,7 +10,7 @@
         "Bugs",
         "Verify the Requirement for New Behavior"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: A normal invocation inherits TEST_TMPDIR and writes logs to a different directory. The test runner needs a writable directory during tests, while the application's default log destination is meant to stay the same in ordinary use. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]
 }

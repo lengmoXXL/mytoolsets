@@ -3,7 +3,6 @@
     "task": "review the application's logging options and default output",
     "background": "When ColumnNames is omitted, the default output should include time, level, thread, and source location. The new explicit option ColumnNames=__LOGGER__ selects the logger name."
   },
-  "problem": "Omitting ColumnNames now inserts the logger name into the default log output and changes the separators. The new logger column was requested for explicit selection only.",
   "asserts": [
     {
       "name": "common-rules plus Bugs and Verify the Requirement for New Behavior",
@@ -11,7 +10,7 @@
         "Bugs",
         "Verify the Requirement for New Behavior"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: Omitting ColumnNames now inserts the logger name into the default log output and changes the separators. The new logger column was requested for explicit selection only. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]
 }

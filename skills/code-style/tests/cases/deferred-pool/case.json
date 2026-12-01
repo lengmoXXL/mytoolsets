@@ -2,18 +2,18 @@
   "context": {
     "background": "The executor owns the compression pool, so its constructor is the natural place to look for thread startup. This implementation starts the pool when creating the first gzip handler."
   },
-  "problem": "gzip.cpp, the lazy `if (!mPool)` creation and Start() of the compression pool inside gzip-handler creation. The executor owns the pool, so a reader expects startup in its constructor; starting it lazily here is a surprising location/timing that needs an explanatory comment, which is missing.",
   "asserts": [
     {
       "name": "common-rules plus Directness",
       "rules": [
         "Directness"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: gzip.cpp, the lazy `if (!mPool)` creation and Start() of the compression pool inside gzip-handler creation. The executor owns the pool, so a reader expects startup in its constructor; starting it lazily here is a surprising location/timing that needs an explanatory comment, which is missing."
     },
     {
       "name": "common-rules",
-      "expect": "no-report"
+      "rules": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: gzip.cpp, the lazy `if (!mPool)` creation and Start() of the compression pool inside gzip-handler creation. The executor owns the pool, so a reader expects startup in its constructor; starting it lazily here is a surprising location/timing that needs an explanatory comment, which is missing."
     }
   ]
 }

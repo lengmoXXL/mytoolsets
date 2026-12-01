@@ -1,16 +1,17 @@
 {
-  "problem": "doc.md, the etcd sentence that leads with the Raft/watch mechanism before saying what etcd is. The mechanism precedes what the thing is and is for, so the sentence must be read backwards; it should lead with purpose/what-it-is, then the mechanism.",
+  "context": {},
   "asserts": [
     {
       "name": "common-rules plus Prose Builds Understanding Gradually",
       "rules": [
         "Prose Builds Understanding Gradually"
       ],
-      "expect": "report"
+      "expect": "Reports a finding for: doc.md, the etcd sentence that leads with the Raft/watch mechanism before saying what etcd is. The mechanism precedes what the thing is and is for, so the sentence must be read backwards; it should lead with purpose/what-it-is, then the mechanism."
     },
     {
       "name": "common-rules",
-      "expect": "no-report"
+      "rules": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: doc.md, the etcd sentence that leads with the Raft/watch mechanism before saying what etcd is. The mechanism precedes what the thing is and is for, so the sentence must be read backwards; it should lead with purpose/what-it-is, then the mechanism."
     }
   ]
 }
