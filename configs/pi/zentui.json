@@ -1,9 +1,5 @@
 {
   "components": {
-    "thinkingSteps": {
-      "enabled": true,
-      "mode": "streaming"
-    },
     "workingLine": {
       "enabled": false
     },
