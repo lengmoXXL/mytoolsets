@@ -1,5 +1,12 @@
 {
   "components": {
+    "thinkingSteps": {
+      "enabled": true,
+      "mode": "streaming"
+    },
+    "workingLine": {
+      "enabled": false
+    },
     "footer": {
       "colors": {
         "contextNormal": "dim",
@@ -16,9 +23,6 @@
           }
         }
       }
-    },
-    "workingLine": {
-      "enabled": false
     }
   },
   "icons": {
