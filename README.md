@@ -73,6 +73,7 @@ configs/
 │   │   ├── file-links.md
 │   │   ├── git-safety.md
 │   │   ├── inline-functions.md
+│   │   ├── plain-file-paths.md
 │   │   └── response-style.md
 │   ├── codex/
 │   │   └── skills/
