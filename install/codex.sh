@@ -13,7 +13,7 @@ BIN_DIR="${HOME}/.local/bin"
 PACKAGE_DIR="${HOME}/.local/share/codex"
 CODEX_BIN="${BIN_DIR}/codex"
 CODE_MODE_HOST_BIN="${BIN_DIR}/codex-code-mode-host"
-CODEX_VERSION="0.172.0"
+CODEX_VERSION="0.173.0"
 CURL_USER_AGENT="configs-install-codex"
 GITHUB_RELEASE_PROXY="https://ghfast.top/"
 REFINE_SRC="${SCRIPT_DIR}/../configs/codex/skills/refine"
@@ -269,3 +269,9 @@ ln -sfn "${PACKAGE_DIR}/bin/codex-code-mode-host" "$CODE_MODE_HOST_BIN"
 
 echo "Codex 安装完成: $CODEX_BIN"
 "$CODEX_BIN" --version
+
+# daemon 跑的是独立的包（packages/app-server-daemon/current），换 CLI 不会换掉在跑的后端；
+# --from-cli 把该包钉到刚装的版本并重启 daemon。
+if [[ "$UPDATE" != "1" ]] || confirm_update "codex app-server daemon（会中断正在跑的任务）"; then
+    "$CODEX_BIN" app-server daemon update --from-cli -y
+fi
