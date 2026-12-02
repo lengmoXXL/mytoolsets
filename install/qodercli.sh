@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 安装 Qoder CLI CN（npm 固定版本）与百炼 BYOK 配置（~/.qoder-cn/settings.json）
+# 安装 Qoder CLI CN（npm 固定版本）+ 百炼 BYOK 配置（~/.qoder-cn/settings.json）与 refine skill
 # 用法: ./install/qodercli.sh [--registry URL] [--remove] [--update]
 #   --update  未安装则跳过；版本或配置不一致时确认后更新
+#   --remove  卸载 Qoder CLI CN（CLI + refine skill）
 #   CN=1      走国内镜像（npmmirror）
 # key 不落盘：settings.json 写 ${DASHSCOPE_API_KEY}，qoder 加载配置时插值；
 # 该变量由 ~/.config/env.d/pi.sh 从仓库 .secrets/ai-providers.json 的 bailian 导出
@@ -18,6 +19,8 @@ NPM_PREFIX="${HOME}/.local"
 QODER_BIN="${BIN_DIR}/qoderclicn"
 CONFIG_TARGET="${HOME}/.qoder-cn"
 CONFIG_SOURCE="$SCRIPT_DIR/../configs/qoder-cn"
+REFINE_SRC="$CONFIG_SOURCE/skills/refine"
+REFINE_DEST="$CONFIG_TARGET/skills/refine"
 MIN_NODE_MAJOR=20
 NPM_REGISTRY=""
 
@@ -37,7 +40,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$REMOVE" == "1" ]]; then
-    confirm_remove "Qoder CLI CN" || exit 0
+    confirm_remove "Qoder CLI CN（CLI + refine skill）" || exit 0
     if command -v npm &>/dev/null; then
         npm uninstall -g --prefix "$NPM_PREFIX" "$QODER_PACKAGE"
     else
@@ -45,6 +48,7 @@ if [[ "$REMOVE" == "1" ]]; then
         remove_file "${BIN_DIR}/qodercn"
         remove_dir "$NPM_PREFIX/lib/node_modules/@qodercn-ai/qoderclicn"
     fi
+    remove_dir "$REFINE_DEST"
     echo "Qoder CLI CN 已卸载"
     exit 0
 fi
@@ -133,6 +137,21 @@ then
     exit 1
 fi
 write_file_if_changed "$CONFIG_TARGET/settings.json" "$settings_tmp"
+
+if [[ ! -f "$REFINE_SRC/SKILL.md" ]]; then
+    echo "Missing skill source: $REFINE_SRC" >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$REFINE_DEST")"
+refine_changes="$(rsync -nai --delete "$REFINE_SRC/" "$REFINE_DEST/")"
+if [[ -n "$refine_changes" ]]; then
+    echo "$refine_changes"
+    if [[ "$UPDATE" != "1" ]] || confirm_update "refine skill"; then
+        mkdir -p "$REFINE_DEST"
+        rsync -ai --delete "$REFINE_SRC/" "$REFINE_DEST/"
+        echo "refine skill 已更新: $REFINE_DEST"
+    fi
+fi
 
 echo ""
 echo "Qoder CLI CN 安装完成: $QODER_BIN"

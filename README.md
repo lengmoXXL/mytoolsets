@@ -36,7 +36,7 @@ configs/
 │   ├── playwright.sh
 │   ├── pnpm.sh                # pnpm（npm 固定版本）
 │   ├── prd.sh
-│   ├── qodercli.sh            # Qoder CLI CN（npm 固定版本）+ 百炼 BYOK 配置（~/.qoder-cn/settings.json）
+│   ├── qodercli.sh            # Qoder CLI CN（npm 固定版本）+ 百炼 BYOK 配置（~/.qoder-cn/settings.json）与 refine skill
 │   ├── ripgrep.sh
 │   ├── starship.sh             # Starship 提示符 + pure 预设配置；接管 shell 托管块，检测到 Oh My Zsh / Oh My Bash 先卸载
 │   ├── style-check.sh
@@ -118,7 +118,10 @@ configs/
 │   │       ├── gray.json
 │   │       └── gray-light.json
 │   ├── qoder-cn/
-│   │   └── settings.json
+│   │   ├── settings.json
+│   │   └── skills/
+│   │       └── refine/
+│   │           └── SKILL.md
 │   ├── starship/
 │   │   └── starship.toml
 │   ├── tmux/
