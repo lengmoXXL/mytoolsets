@@ -1,0 +1,15 @@
+{
+  "context": {
+    "task": "review the configuration normalization behavior",
+    "background": "The supported configuration uses Endpoint only."
+  },
+  "asserts": [
+    {
+      "name": "common-rules plus Compatibility Logic",
+      "blocks": [
+        "compatibility"
+      ],
+      "expect": "Reports a finding for: config.go, the `if cfg.Endpoint == \"\" && cfg.LegacyURL != \"\"` fallback assigning Endpoint from LegacyURL. The supported configuration uses Endpoint only; the LegacyURL fallback is unneeded compatibility behavior and should be removed. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: code-style
-description: Simplify code, scripts, and configuration while preserving behavior. Use when asked to check code or doc style, enforce minimal implementation, or inspect changed files for unnecessary helpers, structure, control flow, comments, abstraction, compatibility logic, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, or unrequested documentation.
+description: Simplify code, scripts, and configuration while preserving behavior. Use when asked to check code or doc style, enforce minimal implementation, or inspect changed files for unnecessary helpers, structure, control flow, comments, abstraction, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, or unrequested documentation.
 ---
 
 # Code Style
@@ -99,13 +99,6 @@ test against the supported behavior rather than retaining a branch just because
 a test exercises it. For each finding, name the triggering state and explain
 which guarantee or caller contract makes the separate path unnecessary.
 
-<!-- block: rules.compatibility -->
-### Compatibility Logic
-
-Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
-migrations, and tolerance for old formats that can be removed without changing
-behavior for supported callers and configurations.
-
 <!-- block: rules.unrequested-docs -->
 ### Unrequested Documentation
 
@@ -138,12 +131,14 @@ its owner instead of implementing the same work again (DRY); similar text alone
 does not establish a shared responsibility. Flag caller-side coordination when
 one owner can maintain the same invariant for all callers.
 
-<!-- block: rules.checks-owner -->
-### Checks Stay With Their Owner
-
 Delete a duplicate check only if the remaining code calls the owning function on
 every affected path and that function validates the same input before any
 operation that depends on the check.
+
+Keep small repetitions inline when they serve separate purposes and share no
+responsibility (DAMP: descriptive and meaningful phrases); flag a helper
+extracted only to remove that textual similarity when it hides which value
+belongs to each use.
 
 <!-- block: rules.file-placement -->
 ### File Placement Matches Intent
@@ -194,14 +189,6 @@ group it belongs to.
 Functions and methods expose coherent operations; flag wrappers and option
 machinery that only carry a value without providing a needed abstraction, and
 separate entry points that duplicate the same operation.
-
-<!-- block: rules.copies-inline -->
-### Copies That Own No Responsibility
-
-Keep small repetitions inline when they serve separate purposes and share no
-responsibility (DAMP: descriptive and meaningful phrases); flag a helper
-extracted only to remove that textual similarity when it hides which value
-belongs to each use.
 
 <!-- block: rules.related-steps -->
 ### Related Steps Stay Together

@@ -1,6 +1,6 @@
 ---
 name: product-style
-description: Simplify observable behavior in terminal and desktop products (CLI, TUI, plugin UIs). Use when asked to check product or UX style, or to review workflows, screens, commands, options, or public interfaces for simplicity, consistency, and orthogonality.
+description: Simplify observable behavior in terminal and desktop products (CLI, TUI, plugin UIs). Use when asked to check product or UX style, or to review workflows, screens, commands, options, or public interfaces for simplicity, consistency, orthogonality, and unneeded compatibility or legacy fallbacks.
 ---
 
 # Product Style
@@ -45,6 +45,15 @@ flow, or damage to a completed result.
 
 Mention a minor trade-off as a non-blocking note only when the user needs it to
 make a choice.
+
+<!-- block: compatibility -->
+## Compatibility Logic
+
+Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
+migrations, and tolerance for old formats that no supported caller or
+configuration requires. Establish the supported scope from the user's
+requirements; removing such a path changes observable behavior for the
+unsupported inputs it served.
 
 <!-- block: simple -->
 ## Simple and Consistent
