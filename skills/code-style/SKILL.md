@@ -71,7 +71,11 @@ requires a change to the product's behavior belongs in product review.
 Identify the requirement or invariant served by each unit, state, and step,
 using the user's requirements, API contracts, supported callers, and
 configuration as evidence. Apply the same standard to existing code and new
-changes.
+changes. Make the smallest change that achieves the requirement: when a larger
+rewrite or reorganization brings no significant gain in removing redundancy or
+improving clarity, keep the minimal edit instead of restructuring working code
+for marginal or cosmetic benefit, weighing each proposed diff against the
+benefit it delivers.
 
 ### Separate Paths Require Distinct Outcomes
 

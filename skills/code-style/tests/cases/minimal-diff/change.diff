@@ -1,0 +1,24 @@
+diff --git a/avl.go b/avl.go
+index ac2cc1e..ef70973 100644
+--- a/avl.go
++++ b/avl.go
+@@ -37,6 +37,7 @@ func rotateLeft(x *node) *node {
+ 	x.right = t
+ 	x.height = 1 + max(height(x.left), height(x.right))
+ 	y.height = 1 + max(height(y.left), height(y.right))
++
+ 	return y
+ }
+ 
+@@ -83,3 +84,11 @@ func inorder(n *node, out []int) []int {
+ 	out = inorder(n.right, out)
+ 	return out
+ }
++
++func Sort(xs []int) []int {
++	var root *node
++	for _, x := range xs {
++		root = insert(root, x)
++	}
++	return inorder(root, nil)
++}
