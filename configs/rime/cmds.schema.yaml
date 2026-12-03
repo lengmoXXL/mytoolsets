@@ -1,0 +1,26 @@
+schema:
+  schema_id: cmds
+  name: 命令
+  version: "0.1"
+
+engine:
+  processors:
+    - ascii_composer
+    - speller
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - abc_segmentor
+  translators:
+    - lua_translator@cmds
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: abcdefghijklmnopqrstuvwxyz0123456789_-
+  delimiter: " '"
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 命令, 西文 ]
