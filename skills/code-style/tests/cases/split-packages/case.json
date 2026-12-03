@@ -4,9 +4,9 @@
   },
   "asserts": [
     {
-      "name": "common-rules plus Package Boundaries Earn Their Place",
+      "name": "common-rules plus High Cohesion, Low Coupling (module)",
       "blocks": [
-        "rules.package-boundaries"
+        "rules.cohesion.module"
       ],
       "expect": "Reports a finding for: checkout.go / layout.txt, PlaceOrder threading state across the cart, pricing, payment, and order packages. Checkout is one operation but is split across noun-named packages whose APIs the endpoint must thread intermediate values between; it should be one package."
     },

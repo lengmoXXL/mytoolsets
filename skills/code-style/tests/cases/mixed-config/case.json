@@ -4,9 +4,9 @@
   },
   "asserts": [
     {
-      "name": "common-rules plus Type Levels Mirror Containment",
+      "name": "common-rules plus High Cohesion, Low Coupling (type-levels)",
       "blocks": [
-        "rules.type-levels"
+        "rules.cohesion.type-levels"
       ],
       "expect": "Reports a finding for: config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level."
     },

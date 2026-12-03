@@ -7,10 +7,12 @@ expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product-style retains the "Simple and Consistent" baseline
 body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
 
-SKILL.md marks every selectable block with an HTML comment `<!-- block: id -->`
-before its heading, using dotted hierarchical ids (e.g. rules.minimal). Variants
-are built from these ids and the markers are stripped from the text sent to the
-model; the install scripts strip them from the deployed skill.
+SKILL.md delimits every selectable block with paired HTML comments
+`<!-- block: id -->` ... `<!-- /block -->`, using dotted hierarchical ids
+(e.g. rules.minimal, rules.cohesion.module). A block may wrap a heading section
+or a single paragraph; nesting expresses containment. Variants are built from
+these ids and the markers are stripped from the text sent to the model; the
+install scripts strip them from the deployed skill.
 
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
@@ -63,52 +65,58 @@ COMMON = {
     "product-style": [],
 }
 
-BLOCK_MARK = re.compile(r"^<!--\s*block:\s*([a-z0-9.\-]+)\s*-->\s*$")
+BLOCK_OPEN = re.compile(r"^<!--\s*block:\s*([a-z0-9.\-]+)\s*-->\s*$")
+BLOCK_CLOSE = re.compile(r"^<!--\s*/block\s*-->\s*$")
 
 
 def block_spans(skill_text):
-    """Yield (id, start, end, level, name) for every marked ## /### heading."""
+    """Return (id, start, end) tuples in document order; [start, end) spans the
+    open marker line through the close marker line."""
     lines = skill_text.splitlines(keepends=True)
-    heads = []
+    stack, regions = [], []
     for i, ln in enumerate(lines):
-        m = re.match(r"^(#{2,3}) (.+?)\s*$", ln)
-        if m:
-            mark = BLOCK_MARK.match(lines[i - 1]) if i else None
-            if not mark:
-                raise SystemExit(f"heading without block marker: {m.group(2)}")
-            heads.append((i, len(m.group(1)), m.group(2), mark.group(1)))
-    for k, (start, level, name, bid) in enumerate(heads):
-        end = len(lines)
-        for j in range(k + 1, len(heads)):
-            if heads[j][1] <= level:
-                end = heads[j][0]
-                break
-        yield bid, start, end, level, name
+        mo = BLOCK_OPEN.match(ln)
+        if mo:
+            stack.append((mo.group(1), i))
+        elif BLOCK_CLOSE.match(ln):
+            if not stack:
+                raise SystemExit("block close without open")
+            bid, start = stack.pop()
+            regions.append((bid, start, i + 1))
+    if stack:
+        raise SystemExit(f"block not closed: {stack[-1][0]}")
+    regions.sort(key=lambda r: r[1])
+    return regions
 
 
 def skill_blocks(skill_text, skill):
-    return [bid for bid, _, _, _, _ in block_spans(skill_text)
+    return [bid for bid, _, _ in block_spans(skill_text)
             if bid not in SCAFFOLD[skill]]
 
 
-def strip_markers(text):
-    return re.sub(r"^<!--\s*block:.*?-->[ \t]*\n", "", text, flags=re.M)
-
-
 def skill_variant(skill_text, include, skill):
-    """Keep scaffold blocks body-only plus the named leaf blocks, markers removed."""
+    """Drop unselected blocks; a block's own text (lines outside its children)
+    survives when the block is scaffold, selected, or has a selected descendant.
+    Selected blocks survive whole; markers removed."""
     include = set(include)
     lines = skill_text.splitlines(keepends=True)
-    blocks = list(block_spans(skill_text))
-    starts = [b[1] for b in blocks]
-    kept = [(0, blocks[0][1])] if blocks else [(0, len(lines))]
-    for k, (bid, start, end, _, _) in enumerate(blocks):
-        if bid in SCAFFOLD[skill]:
-            end = starts[k + 1] if k + 1 < len(blocks) else len(lines)
-        elif bid not in include:
+    regions = block_spans(skill_text)
+    selected = [(s, e) for bid, s, e in regions if bid in include]
+    keep = [True] * len(lines)
+    for bid, start, end in regions:
+        if bid in SCAFFOLD[skill] or bid in include:
             continue
-        kept.append((start, end))
-    return strip_markers("".join("".join(lines[s:e]) for s, e in kept))
+        if any(s <= start and end <= e or start <= s and e <= end
+               for s, e in selected):
+            continue
+        # Close markers are stripped later; skip them so the drop reaches the
+        # blank lines beyond a surviving parent's close.
+        while end < len(lines) and (not lines[end].strip()
+                                    or BLOCK_CLOSE.match(lines[end])):
+            end += 1
+        keep[start:end] = [False] * (end - start)
+    return "".join(ln for ln, k in zip(lines, keep) if k
+                   and not BLOCK_OPEN.match(ln) and not BLOCK_CLOSE.match(ln))
 
 
 def load_cases(tests, substr):

@@ -2,9 +2,9 @@
   "context": {},
   "asserts": [
     {
-      "name": "common-rules plus Function Boundaries Earn Their Place",
+      "name": "common-rules plus High Cohesion, Low Coupling (functions)",
       "blocks": [
-        "rules.function-boundaries"
+        "rules.cohesion.functions"
       ],
       "expect": "Reports a finding for: store.go, Dump() whose body duplicates Save(). Dump copies Save's implementation, so one operation has two owners; without a distinct required contract, Dump should be removed and callers should use Save."
     },

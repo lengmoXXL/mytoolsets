@@ -43,7 +43,7 @@ mkdir -p "$dest"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 rsync -a --exclude=/tests/ "$src/" "$stage/"
-grep -vE '^<!-- block: [a-z0-9.-]+ -->$' "$stage/SKILL.md" > "$stage/SKILL.md.clean"
+grep -vE '^<!-- (block: [a-z0-9.-]+|/block) -->$' "$stage/SKILL.md" > "$stage/SKILL.md.clean"
 mv "$stage/SKILL.md.clean" "$stage/SKILL.md"
 touch -r "$src/SKILL.md" "$stage/SKILL.md"
 touch -r "$src" "$stage"

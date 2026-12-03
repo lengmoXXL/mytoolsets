@@ -4,9 +4,9 @@
   },
   "asserts": [
     {
-      "name": "common-rules plus File Placement Matches Intent",
+      "name": "common-rules plus High Cohesion, Low Coupling (file)",
       "blocks": [
-        "rules.file-placement"
+        "rules.cohesion.file"
       ],
       "expect": "Reports a finding for: refine.sh, dest=\"${CODEX_HOME:-$HOME/.codex}/skills/refine\". refine installs a codex-only skill into ~/.codex/skills while the install/skill/ siblings install shared skills into ~/.agents/skills, and codex.sh already manages codex config under ~/.codex; refine's install belongs merged into codex.sh rather than standing alone as a shared-skill installer."
     },

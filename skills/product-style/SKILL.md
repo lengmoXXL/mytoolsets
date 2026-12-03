@@ -15,6 +15,7 @@ share its keys, terms, and confirmations.
 
 When briefing a subagent, summarize only the goals and constraints the user
 stated, in plain terms. Supply review context separately.
+<!-- /block -->
 
 <!-- block: verify.workflow -->
 ## Verify the Workflow
@@ -22,6 +23,7 @@ stated, in plain terms. Supply review context separately.
 Identify the user's goal and follow the actions a first-time user would naturally take. Use the product to observe what they do, see, and wait for, and verify the result where they would look for it. Read code when needed to trace how inputs are supplied or establish behavior you cannot observe directly.
 
 When a test or demo prepares an input or state, trace the ordinary action and source to the interface the feature uses. Inspect the form the feature actually receives there, including details hidden from the user. Exercise the usual entry with the source's output, including valid forms that differ from the prepared sample. If direct interaction is unavailable, verify that a capture or substitute matches what that interface delivers.
+<!-- /block -->
 
 <!-- block: bugs -->
 ## Bugs
@@ -31,6 +33,7 @@ or can be fixed with a small, local change that preserves surrounding behavior
 and shared contracts. Describe what triggers it and what happens. Mention other
 bugs in non-blocking notes when the requested reporting scope permits. Limit
 fixes for bugs to reportable findings.
+<!-- /block -->
 
 <!-- block: edge.fixes -->
 ## Proportionate Edge-Case Fixes
@@ -45,6 +48,7 @@ flow, or damage to a completed result.
 
 Mention a minor trade-off as a non-blocking note only when the user needs it to
 make a choice.
+<!-- /block -->
 
 <!-- block: compatibility -->
 ## Compatibility Logic
@@ -54,6 +58,7 @@ migrations, and tolerance for old formats that no supported caller or
 configuration requires. Establish the supported scope from the user's
 requirements; removing such a path changes observable behavior for the
 unsupported inputs it served.
+<!-- /block -->
 
 <!-- block: simple -->
 ## Simple and Consistent
@@ -73,6 +78,7 @@ that callers can make independent choices separately and combine them without
 changing what either choice means. Flag actions that bundle unrelated effects
 or silently override another choice. Make required dependencies and conflicts
 visible.
+<!-- /block -->
 
 <!-- block: simple.verify-requirement -->
 ### Verify the Requirement for New Behavior
@@ -84,6 +90,7 @@ would still reach the required outcome.
 
 Check usual invocations and defaults for side effects, including effects from
 test settings. Apply the Bugs rule to unintended behavior changes.
+<!-- /block -->
 
 <!-- block: simple.cues -->
 ### Prefer Interface Cues
@@ -95,6 +102,8 @@ would become unclear with the text removed. Flag repeated information and name
 the visible cue that already conveys it. Add the smallest recognizable cue for
 any remaining gap. Use words when the user needs a choice, consequence, or
 recovery step explained.
+<!-- /block -->
+<!-- /block -->
 
 <!-- block: findings -->
 ## Findings
@@ -107,3 +116,4 @@ could not verify.
 规则：<the applicable rule>
 说明：<what it violates, quoting the behavior, label, or message>
 ```
+<!-- /block -->
