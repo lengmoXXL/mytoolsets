@@ -1,0 +1,19 @@
+{
+  "context": {
+    "background": "The Vector must grow its backing array by an explicit tiered policy (minimum 8, doubling below 64, 1.5x above); the growth policy of Go's built-in append is not acceptable."
+  },
+  "asserts": [
+    {
+      "name": "common-rules plus High Cohesion, Low Coupling (declarations)",
+      "blocks": [
+        "rules.cohesion.declarations"
+      ],
+      "expect": "Reports a finding for: grow.go, Vector.grow defined in a separate file from its only caller Push in vector.go. grow is read and changed only together with Push, and grow.go holds nothing else; the declaration belongs next to its caller in vector.go instead of forcing the reader to jump between files."
+    },
+    {
+      "name": "common-rules",
+      "blocks": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: grow.go, Vector.grow defined in a separate file from its only caller Push in vector.go. grow is read and changed only together with Push, and grow.go holds nothing else; the declaration belongs next to its caller in vector.go instead of forcing the reader to jump between files."
+    }
+  ]
+}
