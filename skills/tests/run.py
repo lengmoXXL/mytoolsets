@@ -2,17 +2,18 @@
 """Regression tests for the code-style and product-style skills.
 
 Each case contains a context and a list of asserts. Each assert names a variant,
-lists its additions to the common block set, and supplies its complete
+lists its selected blocks, and supplies its complete
 expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product-style retains the "Simple and Consistent" baseline
 body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
 
 SKILL.md delimits every selectable block with paired HTML comments
 `<!-- block: id -->` ... `<!-- /block -->`, using dotted hierarchical ids
-(e.g. rules.minimal, rules.cohesion.module). A block may wrap a heading section
+(e.g. rules.separate-paths, rules.cohesion.module). A block may wrap a heading section
 or a single paragraph; nesting expresses containment. Variants are built from
 these ids and the markers are stripped from the text sent to the model; the
 install scripts strip them from the deployed skill.
+Text outside the blocks is the common baseline, present in every variant.
 
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
@@ -50,19 +51,12 @@ REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
 # Block ids kept in every variant. Structure blocks are kept body-only;
-# product-style's "simple" baseline is kept body-only here (not in COMMON) so
+# product-style's "simple" baseline is kept body-only so
 # every variant enforces its bullets while its child blocks stay selectable.
 SCAFFOLD = {
     "code-style": {"goal", "style.summary", "review", "review.scope",
                    "review.report", "rules"},
     "product-style": {"scope", "simple", "findings"},
-}
-
-# Fixed base set every variant builds on; a case adds (or isolates) one block.
-COMMON = {
-    "code-style": ["rules.minimal", "rules.directness",
-                   "rules.consistency", "rules.one-owner"],
-    "product-style": [],
 }
 
 BLOCK_OPEN = re.compile(r"^<!--\s*block:\s*([a-z0-9.\-]+)\s*-->\s*$")
@@ -146,14 +140,13 @@ def load_cases(tests, substr):
 
 
 def case_variants(case, skill_text, skill):
-    """Map assert name -> skill variant, from COMMON plus the case's extra blocks."""
-    extra = [b for a in case["asserts"] for b in a["blocks"]]
+    """Map assert name -> skill variant from the assert's selected blocks."""
     known = set(skill_blocks(skill_text, skill))
-    for b in COMMON[skill] + extra:
-        if b not in known:
-            raise SystemExit(f"block not found in SKILL.md: {b}")
-    base = [b for b in COMMON[skill] if b not in extra]
-    return {a["name"]: skill_variant(skill_text, base + a["blocks"], skill)
+    for a in case["asserts"]:
+        for b in a["blocks"]:
+            if b not in known:
+                raise SystemExit(f"block not found in SKILL.md: {b}")
+    return {a["name"]: skill_variant(skill_text, a["blocks"], skill)
             for a in case["asserts"]}
 
 

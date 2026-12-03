@@ -79,7 +79,6 @@ inputs produce the same outputs, errors, and side effects. A simplification that
 requires a change to the product's behavior belongs in product review.
 <!-- /block -->
 
-<!-- block: rules.minimal -->
 ### Minimal Implementation
 
 Identify the requirement or invariant served by each unit, state, and step,
@@ -90,7 +89,6 @@ rewrite or reorganization brings no significant gain in removing redundancy or
 improving clarity, keep the minimal edit instead of restructuring working code
 for marginal or cosmetic benefit, weighing each proposed diff against the
 benefit it delivers.
-<!-- /block -->
 
 <!-- block: rules.separate-paths -->
 ### Separate Paths Require Distinct Outcomes
@@ -115,7 +113,6 @@ README sections, usage guides, and tutorial paragraphs. Assess existing
 documentation by the purpose it serves in the document.
 <!-- /block -->
 
-<!-- block: rules.directness -->
 ### Directness
 
 Put work where a reader following the owner's responsibilities and the normal
@@ -124,17 +121,13 @@ location or timing of an operation, or introduces a surprising side effect, make
 the purpose of that choice clear where it is made, requiring a short comment
 when the local code leaves the reason implicit; in the finding, state what a
 reader would expect, what the code does, and which choice needs an explanation.
-<!-- /block -->
 
-<!-- block: rules.consistency -->
 ### Consistency
 
 Use the same representation and conventions for the same concept across related
 code or prose; flag conflicting conventions where a single convention can
 satisfy the relevant contracts.
-<!-- /block -->
 
-<!-- block: rules.one-owner -->
 ### One Owner Per Responsibility
 
 A responsibility has one owner, and code that repeats that responsibility calls
@@ -150,7 +143,6 @@ Keep small repetitions inline when they serve separate purposes and share no
 responsibility (DAMP: descriptive and meaningful phrases); flag a helper
 extracted only to remove that textual similarity when it hides which value
 belongs to each use.
-<!-- /block -->
 
 <!-- block: rules.cohesion -->
 ### High Cohesion, Low Coupling
