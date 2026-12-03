@@ -41,6 +41,7 @@
     "qwen-token-plan-cn/qwen3.8-max",
     "qwen-token-plan-cn/qwen4-max",
     "qwen-token-plan-cn/qwen3.8-flash",
-    "qwen-token-plan-cn/deepseek-v4.1-flash-1017"
+    "qwen-token-plan-cn/deepseek-v4.1-flash-1017",
+    "minimax-cn/MiniMax-M4"
   ]
 }
