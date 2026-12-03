@@ -5,14 +5,14 @@
   "asserts": [
     {
       "name": "common-rules plus Type Levels Mirror Containment",
-      "rules": [
-        "Type Levels Mirror Containment"
+      "blocks": [
+        "rules.type-levels"
       ],
       "expect": "Reports a finding for: config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: config.go, the flat Config struct holding Endpoint, Timeout, and Addr at one level. Timeout belongs to the HTTP endpoint and Addr to the gRPC server: two groups are collapsed into one level; each group needs its own nested level."
     }
   ]

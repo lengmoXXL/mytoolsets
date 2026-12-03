@@ -3,14 +3,14 @@
   "asserts": [
     {
       "name": "common-rules plus Section Placement Matches Intent",
-      "rules": [
-        "Section Placement Matches Intent"
+      "blocks": [
+        "rules.section-placement"
       ],
       "expect": "Reports a finding for: doc.md, the sentence `This script requires bash 5+.` under the `## Usage` heading. A requirement is not usage; it belongs under prerequisites or installation, not under the heading that promises commands to run."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: doc.md, the sentence `This script requires bash 5+.` under the `## Usage` heading. A requirement is not usage; it belongs under prerequisites or installation, not under the heading that promises commands to run."
     }
   ]

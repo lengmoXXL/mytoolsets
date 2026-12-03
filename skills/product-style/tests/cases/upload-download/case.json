@@ -6,7 +6,11 @@
   "asserts": [
     {
       "name": "common-rules plus Bugs, Verify the Requirement for New Behavior, and Prefer Interface Cues",
-      "rules": ["Bugs", "Verify the Requirement for New Behavior", "Prefer Interface Cues"],
+      "blocks": [
+        "bugs",
+        "simple.verify-requirement",
+        "simple.cues"
+      ],
       "expect": "Reports exactly one distinct problem, counting problems raised in notes. The finding identifies the unnecessary pause-and-resume workflow and names controls or recovery states to remove, such as pause and continue or restoring a transfer after reopening the app. It describes a smaller workflow that still uploads and downloads large files with bounded-memory copying. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]

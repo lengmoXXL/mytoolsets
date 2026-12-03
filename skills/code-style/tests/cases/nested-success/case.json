@@ -3,14 +3,14 @@
   "asserts": [
     {
       "name": "common-rules plus Control Flow Resolves Each Case Early",
-      "rules": [
-        "Control Flow Resolves Each Case Early"
+      "blocks": [
+        "rules.early-return"
       ],
       "expect": "Reports a finding for: config.go, loadConfig's nested `if err == nil { ... } else { return nil, err }` success path. Each else branch returns an error; converting them to early returns keeps the success path at the top indentation level."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: config.go, loadConfig's nested `if err == nil { ... } else { return nil, err }` success path. Each else branch returns an error; converting them to early returns keeps the success path at the top indentation level."
     }
   ]

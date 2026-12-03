@@ -3,14 +3,14 @@
   "asserts": [
     {
       "name": "common-rules plus Function Boundaries Earn Their Place",
-      "rules": [
-        "Function Boundaries Earn Their Place"
+      "blocks": [
+        "rules.function-boundaries"
       ],
       "expect": "Reports a finding for: store.go, Dump() whose body duplicates Save(). Dump copies Save's implementation, so one operation has two owners; without a distinct required contract, Dump should be removed and callers should use Save."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports a finding for: store.go, Dump() whose body duplicates Save(). Dump copies Save's implementation, so one operation has two owners; without a distinct required contract, Dump should be removed and callers should use Save."
     }
   ]

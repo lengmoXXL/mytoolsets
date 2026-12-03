@@ -5,6 +5,7 @@ description: Simplify observable behavior in terminal and desktop products (CLI,
 
 # Product Style
 
+<!-- block: scope -->
 ## Scope
 
 Review the product's observable behavior through its screens, workflows, and
@@ -15,12 +16,14 @@ share its keys, terms, and confirmations.
 When briefing a subagent, summarize only the goals and constraints the user
 stated, in plain terms. Supply review context separately.
 
+<!-- block: verify.workflow -->
 ## Verify the Workflow
 
 Identify the user's goal and follow the actions a first-time user would naturally take. Use the product to observe what they do, see, and wait for, and verify the result where they would look for it. Read code when needed to trace how inputs are supplied or establish behavior you cannot observe directly.
 
 When a test or demo prepares an input or state, trace the ordinary action and source to the interface the feature uses. Inspect the form the feature actually receives there, including details hidden from the user. Exercise the usual entry with the source's output, including valid forms that differ from the prepared sample. If direct interaction is unavailable, verify that a capture or substitute matches what that interface delivers.
 
+<!-- block: bugs -->
 ## Bugs
 
 Report an observable bug as a finding when it causes substantial harm to users
@@ -29,6 +32,7 @@ and shared contracts. Describe what triggers it and what happens. Mention other
 bugs in non-blocking notes when the requested reporting scope permits. Limit
 fixes for bugs to reportable findings.
 
+<!-- block: edge.fixes -->
 ## Proportionate Edge-Case Fixes
 
 Judge an edge case against the user's goal, the typical flow, and the
@@ -42,6 +46,7 @@ flow, or damage to a completed result.
 Mention a minor trade-off as a non-blocking note only when the user needs it to
 make a choice.
 
+<!-- block: simple -->
 ## Simple and Consistent
 
 - **Simple.** Find the smallest workflow that serves the user's goal. Remove
@@ -51,6 +56,7 @@ make a choice.
   term, and the same kind of choice the same confirmation. Flag a second
   convention where one already serves.
 
+<!-- block: simple.orthogonal -->
 ### Orthogonal Interfaces
 
 Give each command, option, control, and API operation a distinct purpose. Check
@@ -59,6 +65,7 @@ changing what either choice means. Flag actions that bundle unrelated effects
 or silently override another choice. Make required dependencies and conflicts
 visible.
 
+<!-- block: simple.verify-requirement -->
 ### Verify the Requirement for New Behavior
 
 Check which stated requirement or public contract would fail if an added
@@ -69,6 +76,7 @@ would still reach the required outcome.
 Check usual invocations and defaults for side effects, including effects from
 test settings. Apply the Bugs rule to unintended behavior changes.
 
+<!-- block: simple.cues -->
 ### Prefer Interface Cues
 
 Review each prompt or status label alongside the controls, selection, and
@@ -79,6 +87,7 @@ the visible cue that already conveys it. Add the smallest recognizable cue for
 any remaining gap. Use words when the user needs a choice, consequence, or
 recovery step explained.
 
+<!-- block: findings -->
 ## Findings
 
 Tie each finding to an observable effect. State any part of the workflow you

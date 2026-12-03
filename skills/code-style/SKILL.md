@@ -5,12 +5,14 @@ description: Simplify code, scripts, and configuration while preserving behavior
 
 # Code Style
 
+<!-- block: goal -->
 ## Goal
 
 Simplify the implementation while preserving the observable behavior of the
 version under review. Make documentation easier to read while preserving its
 meaning. Bug fixes change behavior, so ignore bugs you notice during the review.
 
+<!-- block: style.summary -->
 ## Style Summary
 
 The style is minimal and direct: every unit, state, and step serves a stated
@@ -20,8 +22,10 @@ owner; structure mirrors containment and keeps related things together;
 information is ordered by dependency. Names and structure make the code
 self-explanatory.
 
+<!-- block: review -->
 ## Review
 
+<!-- block: review.scope -->
 ### What to review
 
 Use the scope the user names, defaulting to uncommitted changes. For a change
@@ -38,6 +42,7 @@ at every applicable boundary and classify a finding by the largest boundary
 that must change to resolve it; changing a function signature is a
 function-level finding even when its callers span several files.
 
+<!-- block: review.report -->
 ### What to report
 
 Check all applicable boundaries in one pass and report the findings together,
@@ -58,14 +63,17 @@ invalidate earlier judgments. Continue within the authorized scope until all
 applicable checks pass or further work needs user input, then summarize the
 changes, validation, and any remaining findings.
 
+<!-- block: rules -->
 ## Rules
 
+<!-- block: rules.preserve-behavior -->
 ### Preserve Behavior
 
 Trace each proposed simplification to the affected callers. Check that the same
 inputs produce the same outputs, errors, and side effects. A simplification that
 requires a change to the product's behavior belongs in product review.
 
+<!-- block: rules.minimal -->
 ### Minimal Implementation
 
 Identify the requirement or invariant served by each unit, state, and step,
@@ -77,6 +85,7 @@ improving clarity, keep the minimal edit instead of restructuring working code
 for marginal or cosmetic benefit, weighing each proposed diff against the
 benefit it delivers.
 
+<!-- block: rules.separate-paths -->
 ### Separate Paths Require Distinct Outcomes
 
 For each special case, trace the condition back to the entry point and follow
@@ -90,18 +99,21 @@ test against the supported behavior rather than retaining a branch just because
 a test exercises it. For each finding, name the triggering state and explain
 which guarantee or caller contract makes the separate path unnecessary.
 
+<!-- block: rules.compatibility -->
 ### Compatibility Logic
 
 Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
 migrations, and tolerance for old formats that can be removed without changing
 behavior for supported callers and configurations.
 
+<!-- block: rules.unrequested-docs -->
 ### Unrequested Documentation
 
 Flag documentation added outside the requested scope, including doc files,
 README sections, usage guides, and tutorial paragraphs. Assess existing
 documentation by the purpose it serves in the document.
 
+<!-- block: rules.directness -->
 ### Directness
 
 Put work where a reader following the owner's responsibilities and the normal
@@ -111,12 +123,14 @@ the purpose of that choice clear where it is made, requiring a short comment
 when the local code leaves the reason implicit; in the finding, state what a
 reader would expect, what the code does, and which choice needs an explanation.
 
+<!-- block: rules.consistency -->
 ### Consistency
 
 Use the same representation and conventions for the same concept across related
 code or prose; flag conflicting conventions where a single convention can
 satisfy the relevant contracts.
 
+<!-- block: rules.one-owner -->
 ### One Owner Per Responsibility
 
 A responsibility has one owner, and code that repeats that responsibility calls
@@ -124,12 +138,14 @@ its owner instead of implementing the same work again (DRY); similar text alone
 does not establish a shared responsibility. Flag caller-side coordination when
 one owner can maintain the same invariant for all callers.
 
+<!-- block: rules.checks-owner -->
 ### Checks Stay With Their Owner
 
 Delete a duplicate check only if the remaining code calls the owning function on
 every affected path and that function validates the same input before any
 operation that depends on the check.
 
+<!-- block: rules.file-placement -->
 ### File Placement Matches Intent
 
 Code and prose belong in the file whose purpose matches their responsibility;
@@ -146,6 +162,7 @@ even when the file itself is unchanged. Keep work specific to a component with
 that component. Place work that serves peer components in the same capacity in
 their shared scope.
 
+<!-- block: rules.related-declarations -->
 ### Related Declarations Stay Together
 
 Keep declarations read or changed together in one place, such as a helper near
@@ -153,6 +170,7 @@ its only caller or related functions in one contiguous group; flag file
 organization that scatters one task across unrelated files or distant
 declarations and forces the reader to jump back and forth.
 
+<!-- block: rules.package-boundaries -->
 ### Package Boundaries Earn Their Place
 
 In module design, one operation is one requirement; flag a package that serves
@@ -163,18 +181,21 @@ package holds only types or helpers that callers must combine into a complete
 operation; a merge is wrong when it joins packages with different requirements,
 callers, or axes of change because they touch the same data.
 
+<!-- block: rules.type-levels -->
 ### Type Levels Mirror Containment
 
 In a class or struct, each level holds members of the same group; flag members
 of different groups collapsed into one level and put each member inside the
 group it belongs to.
 
+<!-- block: rules.function-boundaries -->
 ### Function Boundaries Earn Their Place
 
 Functions and methods expose coherent operations; flag wrappers and option
 machinery that only carry a value without providing a needed abstraction, and
 separate entry points that duplicate the same operation.
 
+<!-- block: rules.copies-inline -->
 ### Copies That Own No Responsibility
 
 Keep small repetitions inline when they serve separate purposes and share no
@@ -182,17 +203,20 @@ responsibility (DAMP: descriptive and meaningful phrases); flag a helper
 extracted only to remove that textual similarity when it hides which value
 belongs to each use.
 
+<!-- block: rules.related-steps -->
 ### Related Steps Stay Together
 
 Keep the branches of one decision in one place and one topic's logic in one
 contiguous block; use a variable immediately after modifying it, with nothing
 unrelated between the change and its use.
 
+<!-- block: rules.early-return -->
 ### Control Flow Resolves Each Case Early
 
 Handle each failure before proceeding with work that requires success; use early
 returns where appropriate to keep the main path at the top indentation level.
 
+<!-- block: rules.self-explanatory -->
 ### Self-Explanatory Code Over Comments
 
 Flag comments that restate what the code already says, such as narrating the
@@ -206,11 +230,13 @@ approach, narrates an absence instead of explaining the present code; flag it
 unless knowing about that absence is a constraint the reader needs to use the
 code correctly.
 
+<!-- block: rules.outline-levels -->
 ### Outline Levels Mirror Containment
 
 In a document outline, each level holds a rule whose children are cases of it,
 or groups of related content; flag a case beside the rule it specializes.
 
+<!-- block: rules.section-placement -->
 ### Section Placement Matches Intent
 
 Content belongs under the heading whose promise matches its kind, regardless
@@ -219,12 +245,14 @@ prerequisite is not usage, and a heading that promises commands to run does not
 house requirements. Move misplaced content to the right section, creating it if
 needed, instead of duplicating it there.
 
+<!-- block: rules.section-order -->
 ### Section Order Follows Dependencies
 
 Put prerequisites before the procedure and foundational concepts before the
 sections that depend on them; keep one topic's sections together and flag an
 outline that forces readers to jump between unrelated threads.
 
+<!-- block: rules.prose-gradual -->
 ### Prose Builds Understanding Gradually
 
 Put what a passage depends on before the passage, such as purpose before

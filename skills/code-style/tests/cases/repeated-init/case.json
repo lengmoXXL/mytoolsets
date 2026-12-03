@@ -5,14 +5,14 @@
   "asserts": [
     {
       "name": "common-rules plus Separate Paths Require Distinct Outcomes",
-      "rules": [
-        "Separate Paths Require Distinct Outcomes"
+      "blocks": [
+        "rules.separate-paths"
       ],
       "expect": "Reports a finding for: init.cpp, the `if (path.empty()) return Status::OK();` branch inside the `if (mBackends)` guard. Once initialization has succeeded, every repeat call must return EALREADY; the empty-path branch returns OK with no required distinct outcome, so this separate path is unnecessary and should be removed."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: init.cpp, the `if (path.empty()) return Status::OK();` branch inside the `if (mBackends)` guard. Once initialization has succeeded, every repeat call must return EALREADY; the empty-path branch returns OK with no required distinct outcome, so this separate path is unnecessary and should be removed."
     }
   ]

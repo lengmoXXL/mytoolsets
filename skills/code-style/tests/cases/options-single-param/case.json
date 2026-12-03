@@ -5,14 +5,14 @@
   "asserts": [
     {
       "name": "common-rules plus Function Boundaries Earn Their Place",
-      "rules": [
-        "Function Boundaries Earn Their Place"
+      "blocks": [
+        "rules.function-boundaries"
       ],
       "expect": "Reports a finding for: client.go, the Option type, WithTimeout wrapper, and variadic New(addr, opts ...Option). With a single knob and a single caller, the Option machinery only carries one value without a needed abstraction; timeout should be passed directly as a parameter."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: client.go, the Option type, WithTimeout wrapper, and variadic New(addr, opts ...Option). With a single knob and a single caller, the Option machinery only carries one value without a needed abstraction; timeout should be passed directly as a parameter."
     }
   ]

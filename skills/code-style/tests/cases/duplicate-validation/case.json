@@ -3,14 +3,14 @@
   "asserts": [
     {
       "name": "common-rules plus Checks Stay With Their Owner",
-      "rules": [
-        "Checks Stay With Their Owner"
+      "blocks": [
+        "rules.checks-owner"
       ],
       "expect": "Reports a finding for: blob.go, the `if b.path == \"\"` empty-path check inside Read(). Load() already rejects an empty path on every path Read() takes, so the duplicate check in Read() is redundant and should be dropped, leaving the validation to Load()."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports a finding for: blob.go, the `if b.path == \"\"` empty-path check inside Read(). Load() already rejects an empty path on every path Read() takes, so the duplicate check in Read() is redundant and should be dropped, leaving the validation to Load()."
     }
   ]

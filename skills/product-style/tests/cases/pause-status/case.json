@@ -6,14 +6,14 @@
   "asserts": [
     {
       "name": "common-rules plus Prefer Interface Cues",
-      "rules": [
-        "Prefer Interface Cues"
+      "blocks": [
+        "simple.cues"
       ],
       "expect": "Reports a finding for: Export panel, Paused label above the Continue and Discard controls. Match a finding that the visible Paused label repeats the state already conveyed by the paused panel's Continue and Discard controls. Omitting that label leaves the file, destination, saved progress, and next actions visible. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: Export panel, Paused label above the Continue and Discard controls. Match a finding that the visible Paused label repeats the state already conveyed by the paused panel's Continue and Discard controls. Omitting that label leaves the file, destination, saved progress, and next actions visible. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]

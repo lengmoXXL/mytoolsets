@@ -5,8 +5,8 @@
   "asserts": [
     {
       "name": "common-rules plus Directness",
-      "rules": [
-        "Directness"
+      "blocks": [
+        "rules.directness"
       ],
       "expect": "Reports a finding for: gzip.cpp, the lazy `if (!mPool)` creation and Start() of the compression pool inside gzip-handler creation. The executor owns the pool, so a reader expects startup in its constructor; starting it lazily here is a surprising location/timing that needs an explanatory comment, which is missing."
     }

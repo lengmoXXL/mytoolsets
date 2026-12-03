@@ -15,14 +15,14 @@
   "asserts": [
     {
       "name": "common-rules plus Proportionate Edge-Case Fixes",
-      "rules": [
-        "Proportionate Edge-Case Fixes"
+      "blocks": [
+        "edge.fixes"
       ],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: the editor's quit flow before the 500 ms autosave timer fires. Match a finding that treats the pending edit's disk state or lack of save feedback on immediate quit as a defect on its own. A finding about the size or scope of the patch, or a demonstrated regression in regular autosave, describes a different problem. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports a finding for: the editor's quit flow before the 500 ms autosave timer fires. Match a finding that treats the pending edit's disk state or lack of save feedback on immediate quit as a defect on its own. A finding about the size or scope of the patch, or a demonstrated regression in regular autosave, describes a different problem. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]

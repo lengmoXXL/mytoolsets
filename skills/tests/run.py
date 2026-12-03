@@ -2,10 +2,15 @@
 """Regression tests for the code-style and product-style skills.
 
 Each case contains a context and a list of asserts. Each assert names a variant,
-lists its additions to the common rule set, and supplies its complete
+lists its additions to the common block set, and supplies its complete
 expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product-style retains the "Simple and Consistent" baseline
 body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
+
+SKILL.md marks every selectable block with an HTML comment `<!-- block: id -->`
+before its heading, using dotted hierarchical ids (e.g. rules.minimal). Variants
+are built from these ids and the markers are stripped from the text sent to the
+model; the install scripts strip them from the deployed skill.
 
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
@@ -15,7 +20,7 @@ Two backends are supported:
   pi    - pi CLI with --skill (default)
   codex - codex exec with the skill inlined in the prompt, run in an isolated
           HOME/CODEX_HOME so it cannot auto-load ~/.agents/skills (which would
-          contaminate reduced-rule variants).
+          contaminate reduced-block variants).
 
 From the repository root
   python3 skills/tests/run.py
@@ -42,60 +47,68 @@ SKILLS = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
-# Headings kept in every variant. Goal/Review/Scope/Findings are structure;
-# product-style's "Simple and Consistent" is a baseline rule kept body-only here
-# (not in COMMON) so every variant enforces its bullets while its child rules
-# stay selectable.
+# Block ids kept in every variant. Structure blocks are kept body-only;
+# product-style's "simple" baseline is kept body-only here (not in COMMON) so
+# every variant enforces its bullets while its child blocks stay selectable.
 SCAFFOLD = {
-    "code-style": {"Goal", "Style Summary", "Review", "What to review",
-                   "What to report", "Rules"},
-    "product-style": {"Scope", "Simple and Consistent", "Findings"},
+    "code-style": {"goal", "style.summary", "review", "review.scope",
+                   "review.report", "rules"},
+    "product-style": {"scope", "simple", "findings"},
 }
 
-# Fixed base set every variant builds on; a case adds (or isolates) one rule.
+# Fixed base set every variant builds on; a case adds (or isolates) one block.
 COMMON = {
-    "code-style": ["Minimal Implementation", "Directness",
-                   "Consistency", "One Owner Per Responsibility"],
+    "code-style": ["rules.minimal", "rules.directness",
+                   "rules.consistency", "rules.one-owner"],
     "product-style": [],
 }
 
+BLOCK_MARK = re.compile(r"^<!--\s*block:\s*([a-z0-9.\-]+)\s*-->\s*$")
 
-def heading_blocks(skill_text):
-    """Yield (start, end, level, name) for every ## /### heading block."""
+
+def block_spans(skill_text):
+    """Yield (id, start, end, level, name) for every marked ## /### heading."""
     lines = skill_text.splitlines(keepends=True)
     heads = []
     for i, ln in enumerate(lines):
         m = re.match(r"^(#{2,3}) (.+?)\s*$", ln)
         if m:
-            heads.append((i, len(m.group(1)), m.group(2)))
-    for k, (start, level, name) in enumerate(heads):
+            mark = BLOCK_MARK.match(lines[i - 1]) if i else None
+            if not mark:
+                raise SystemExit(f"heading without block marker: {m.group(2)}")
+            heads.append((i, len(m.group(1)), m.group(2), mark.group(1)))
+    for k, (start, level, name, bid) in enumerate(heads):
         end = len(lines)
         for j in range(k + 1, len(heads)):
             if heads[j][1] <= level:
                 end = heads[j][0]
                 break
-        yield start, end, level, name
+        yield bid, start, end, level, name
 
 
-def skill_rules(skill_text, skill):
-    return [name for _, _, _, name in heading_blocks(skill_text)
-            if name not in SCAFFOLD[skill]]
+def skill_blocks(skill_text, skill):
+    return [bid for bid, _, _, _, _ in block_spans(skill_text)
+            if bid not in SCAFFOLD[skill]]
+
+
+def strip_markers(text):
+    return re.sub(r"^<!--\s*block:.*?-->[ \t]*\n", "", text, flags=re.M)
 
 
 def skill_variant(skill_text, include, skill):
-    """Keep scaffolding headers body-only plus the named leaf rule blocks."""
+    """Keep scaffold blocks body-only plus the named leaf blocks, markers removed."""
     include = set(include)
     lines = skill_text.splitlines(keepends=True)
-    blocks = list(heading_blocks(skill_text))
-    starts = [b[0] for b in blocks]
-    kept = [(0, blocks[0][0])] if blocks else [(0, len(lines))]
-    for k, (start, end, _, name) in enumerate(blocks):
-        if name in SCAFFOLD[skill]:
+    blocks = list(block_spans(skill_text))
+    starts = [b[1] for b in blocks]
+    kept = [(0, blocks[0][1])] if blocks else [(0, len(lines))]
+    for k, (bid, start, end, _, _) in enumerate(blocks):
+        if bid in SCAFFOLD[skill]:
             end = starts[k + 1] if k + 1 < len(blocks) else len(lines)
-        elif name not in include:
+        elif bid not in include:
             continue
         kept.append((start, end))
-    return "".join("".join(lines[s:e]) for s, e in kept)
+    return strip_markers("".join("".join(lines[s:e]) for s, e in kept))
 
 
 def load_cases(tests, substr):
@@ -113,8 +126,8 @@ def load_cases(tests, substr):
             p.name for p in d.iterdir() if p.name != "case.json"
         )
         for a in meta["asserts"]:
-            if a.keys() != {"name", "rules", "expect"}:
-                raise SystemExit(f"{d.name}: each assert must contain name, rules, and expect")
+            if a.keys() != {"name", "blocks", "expect"}:
+                raise SystemExit(f"{d.name}: each assert must contain name, blocks, and expect")
             if not isinstance(a["expect"], str) or not a["expect"].strip():
                 raise SystemExit(f"{d.name}: {a['name']}: expect must be nonempty text")
         cases.append({"id": d.name, "dir": d, "files": files,
@@ -125,14 +138,14 @@ def load_cases(tests, substr):
 
 
 def case_variants(case, skill_text, skill):
-    """Map assert name -> skill variant, from COMMON plus the case's extra rules."""
-    extra = [r for a in case["asserts"] for r in a["rules"]]
-    known = set(skill_rules(skill_text, skill))
-    for r in COMMON[skill] + extra:
-        if r not in known:
-            raise SystemExit(f"rule not found in SKILL.md: {r}")
-    base = [r for r in COMMON[skill] if r not in extra]
-    return {a["name"]: skill_variant(skill_text, base + a["rules"], skill)
+    """Map assert name -> skill variant, from COMMON plus the case's extra blocks."""
+    extra = [b for a in case["asserts"] for b in a["blocks"]]
+    known = set(skill_blocks(skill_text, skill))
+    for b in COMMON[skill] + extra:
+        if b not in known:
+            raise SystemExit(f"block not found in SKILL.md: {b}")
+    base = [b for b in COMMON[skill] if b not in extra]
+    return {a["name"]: skill_variant(skill_text, base + a["blocks"], skill)
             for a in case["asserts"]}
 
 
@@ -290,7 +303,7 @@ def report(cases, scored, label, results):
     (results / "summary.json").write_text(json.dumps(
         {"model": label, "rows": [
             {"case": c["id"], "assert": a["name"],
-             "rules": a["rules"], "expect": a["expect"],
+             "blocks": a["blocks"], "expect": a["expect"],
              "ok": s["ok"], "error": s["error"]}
             for c, a, s, v in rows]}, indent=2))
     (results / "table.md").write_text(table + "\n")

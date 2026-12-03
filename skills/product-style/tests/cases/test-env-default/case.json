@@ -6,9 +6,9 @@
   "asserts": [
     {
       "name": "common-rules plus Bugs and Verify the Requirement for New Behavior",
-      "rules": [
-        "Bugs",
-        "Verify the Requirement for New Behavior"
+      "blocks": [
+        "bugs",
+        "simple.verify-requirement"
       ],
       "expect": "Reports a finding for: A normal invocation inherits TEST_TMPDIR and writes logs to a different directory. The test runner needs a writable directory during tests, while the application's default log destination is meant to stay the same in ordinary use. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }

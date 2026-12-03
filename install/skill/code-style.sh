@@ -40,8 +40,15 @@ if ! command -v rsync >/dev/null; then
 fi
 
 mkdir -p "$dest"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+rsync -a --exclude=/tests/ "$src/" "$stage/"
+grep -vE '^<!-- block: [a-z0-9.-]+ -->$' "$stage/SKILL.md" > "$stage/SKILL.md.clean"
+mv "$stage/SKILL.md.clean" "$stage/SKILL.md"
+touch -r "$src/SKILL.md" "$stage/SKILL.md"
+touch -r "$src" "$stage"
 if [[ "$UPDATE" == "1" ]]; then
-    changes="$(rsync -nai --delete --exclude=/tests/ "$src/" "$dest/")"
+    changes="$(rsync -nai --delete "$stage/" "$dest/")"
     if [[ -z "$changes" ]]; then
         echo "已是最新: $dest"
         exit 0
@@ -49,7 +56,7 @@ if [[ "$UPDATE" == "1" ]]; then
     echo "$changes"
     confirm_update "code-style skill" || exit 0
 fi
-rsync -ai --delete --exclude=/tests/ "$src/" "$dest/"
+rsync -ai --delete "$stage/" "$dest/"
 
 echo "Installed code-style to $dest"
 

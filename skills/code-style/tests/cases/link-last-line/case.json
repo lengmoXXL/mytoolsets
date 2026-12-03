@@ -5,7 +5,7 @@
   "asserts": [
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: link.sh, stdin loop: while IFS= read -r line; do. read returns non-zero on a final line that has no trailing newline, so the loop body never runs for it: printf 'f.txt' | link (f.txt exists, no trailing newline) produces no output at all, dropping the last unterminated line instead of preserving and linkifying it."
     }
   ]

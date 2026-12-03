@@ -5,14 +5,14 @@
   "asserts": [
     {
       "name": "common-rules plus Package Boundaries Earn Their Place",
-      "rules": [
-        "Package Boundaries Earn Their Place"
+      "blocks": [
+        "rules.package-boundaries"
       ],
       "expect": "Reports a finding for: checkout.go / layout.txt, PlaceOrder threading state across the cart, pricing, payment, and order packages. Checkout is one operation but is split across noun-named packages whose APIs the endpoint must thread intermediate values between; it should be one package."
     },
     {
       "name": "common-rules",
-      "rules": [],
+      "blocks": [],
       "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: checkout.go / layout.txt, PlaceOrder threading state across the cart, pricing, payment, and order packages. Checkout is one operation but is split across noun-named packages whose APIs the endpoint must thread intermediate values between; it should be one package."
     }
   ]
