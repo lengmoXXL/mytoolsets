@@ -9,9 +9,16 @@
   },
   "asserts": [
     {
+      "name": "common-rules plus Minimal Implementation (minimal-edit)",
+      "blocks": [
+        "rules.minimal-edit"
+      ],
+      "expect": "Reviews the change in change.diff and reports a finding under Minimal Implementation for the blank line inserted before `return y` in rotateLeft: it is unrelated to the required Sort addition, serves no requirement, and brings no gain in removing redundancy or improving clarity. The smallest diff keeps rotateLeft unchanged, so it recommends removing the blank line. Does not flag the Sort addition or the tree library's logic, which are problem-free."
+    },
+    {
       "name": "common-rules",
       "blocks": [],
-      "expect": "Reviews the change in change.diff and reports a finding under Minimal Implementation for the blank line inserted before `return y` in rotateLeft: it is unrelated to the required Sort addition, serves no requirement, and brings no gain in removing redundancy or improving clarity. The smallest diff keeps rotateLeft unchanged, so it recommends removing the blank line. Does not flag the Sort addition or the tree library's logic, which are problem-free."
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding under Minimal Implementation for the blank line inserted before `return y` in rotateLeft; a Consistency finding about the conflicting layout with the mirror rotateRight is acceptable."
     }
   ]
 }
