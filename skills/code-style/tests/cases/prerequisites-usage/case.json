@@ -2,9 +2,9 @@
   "context": {},
   "asserts": [
     {
-      "name": "common-rules plus Section Placement Matches Intent",
+      "name": "common-rules plus Progressive Disclosure (sections)",
       "blocks": [
-        "rules.section-placement"
+        "rules.gradual.sections"
       ],
       "expect": "Reports a finding for: doc.md, the sentence `This script requires bash 5+.` under the `## Usage` heading. A requirement is not usage; it belongs under prerequisites or installation, not under the heading that promises commands to run."
     },

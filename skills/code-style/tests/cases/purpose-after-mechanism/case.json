@@ -2,9 +2,9 @@
   "context": {},
   "asserts": [
     {
-      "name": "common-rules plus Prose Builds Understanding Gradually",
+      "name": "common-rules plus Progressive Disclosure (prose)",
       "blocks": [
-        "rules.prose-gradual"
+        "rules.gradual.prose"
       ],
       "expect": "Reports a finding for: doc.md, the etcd sentence that leads with the Raft/watch mechanism before saying what etcd is. The mechanism precedes what the thing is and is for, so the sentence must be read backwards; it should lead with purpose/what-it-is, then the mechanism."
     },

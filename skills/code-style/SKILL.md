@@ -233,16 +233,20 @@ unless knowing about that absence is a constraint the reader needs to use the
 code correctly.
 <!-- /block -->
 
-<!-- block: rules.outline-levels -->
-### Outline Levels Mirror Containment
+<!-- block: rules.gradual -->
+### Progressive Disclosure
 
+Present content so understanding builds gradually: each part sits where the
+reader expects it and comes after what it depends on, keeping the reading
+smooth and the cognitive load low. Apply this from the largest boundary to the
+smallest.
+
+<!-- block: rules.gradual.outline -->
 In a document outline, each level holds a rule whose children are cases of it,
 or groups of related content; flag a case beside the rule it specializes.
 <!-- /block -->
 
-<!-- block: rules.section-placement -->
-### Section Placement Matches Intent
-
+<!-- block: rules.gradual.sections -->
 Content belongs under the heading whose promise matches its kind, regardless
 of the section's position or whether it is the only section: a requirement or
 prerequisite is not usage, and a heading that promises commands to run does not
@@ -250,20 +254,17 @@ house requirements. Move misplaced content to the right section, creating it if
 needed, instead of duplicating it there.
 <!-- /block -->
 
-<!-- block: rules.section-order -->
-### Section Order Follows Dependencies
-
+<!-- block: rules.gradual.order -->
 Put prerequisites before the procedure and foundational concepts before the
 sections that depend on them; keep one topic's sections together and flag an
 outline that forces readers to jump between unrelated threads.
 <!-- /block -->
 
-<!-- block: rules.prose-gradual -->
-### Prose Builds Understanding Gradually
-
+<!-- block: rules.gradual.prose -->
 Put what a passage depends on before the passage, such as purpose before
 mechanism, a term before its first use, and an antecedent before its pronoun;
 flag forward references and interleaved threads that force the reader to double
 back.
+<!-- /block -->
 <!-- /block -->
 <!-- /block -->
