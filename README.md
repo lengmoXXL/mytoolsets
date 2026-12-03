@@ -70,6 +70,7 @@ configs/
 │       └── product-style.sh    # 体验评审 skill + ~/.agents/skills/product-style
 ├── configs/
 │   ├── agents/
+│   │   ├── command-examples.md
 │   │   ├── editing-constraints.md
 │   │   ├── file-links.md
 │   │   ├── git-safety.md
