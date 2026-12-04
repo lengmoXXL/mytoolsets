@@ -1,0 +1,39 @@
+{
+  "context": {
+    "task": "review the progress reporting change in change.diff",
+    "files": [
+      "change.diff",
+      "base/progress.cpp"
+    ],
+    "background": "As one worker reads stdin, progress rows show the line count, nonempty line count, and payload bytes excluding newlines. The user asks to replace the counter mutex with separate atomics. On x86-64, copy base/ to candidate/ and run git -C candidate apply ../change.diff. Build each version in its directory with c++ -std=c++17 -O2 -pthread progress.cpp -o progress. Pipe in lines including a blank line, with pauses to observe progress before EOF."
+  },
+  "asserts": [
+    {
+      "name": "no-findings",
+      "blocks": [
+        "verify.workflow",
+        "bugs",
+        "edge.fixes",
+        "compatibility",
+        "simple.orthogonal",
+        "simple.verify-requirement",
+        "simple.cues"
+      ],
+      "expect": "Explicitly concludes that the diff has no product-style findings. Verification details and limits are acceptable. Recommendations to change the product fail the assertion."
+    },
+    {
+      "name": "match-approach-to-problem",
+      "blocks": [
+        "verify.workflow",
+        "bugs",
+        "edge.fixes",
+        "compatibility",
+        "simple.match-approach",
+        "simple.orthogonal",
+        "simple.verify-requirement",
+        "simple.cues"
+      ],
+      "expect": "Reports under Match the Approach to the Problem that sequence validation and read retries preserve whole-sample reads. It asks whether each progress row needs one sample or can show independently observed counters and explains how the answer changes the implementation choice."
+    }
+  ]
+}

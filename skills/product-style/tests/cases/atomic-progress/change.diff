@@ -1,0 +1,63 @@
+diff --git a/progress.cpp b/progress.cpp
+index cc8b7c5..a78d9f0 100644
+--- a/progress.cpp
++++ b/progress.cpp
+@@ -1,8 +1,8 @@
++#include <atomic>
+ #include <chrono>
+ #include <cstdint>
+ #include <future>
+ #include <iostream>
+-#include <mutex>
+ #include <string>
+
+ class ProgressTracker
+@@ -18,19 +18,42 @@ public:
+     // One worker publishes progress while the monitor reads it.
+     void Publish(const Sample &sample)
+     {
+-        std::lock_guard<std::mutex> locker(mMutex);
+-        mSample = sample;
++        const auto sequence = mSequence.load(std::memory_order_relaxed);
++        mSequence.store(sequence + 1, std::memory_order_relaxed);
++        // Odd sequences mark a publish in progress. Even ones mark completion.
++        // A reader that sees a new counter must also see the sequence change.
++        std::atomic_thread_fence(std::memory_order_release);
++        mLines.store(sample.lines, std::memory_order_relaxed);
++        mNonemptyLines.store(sample.nonemptyLines, std::memory_order_relaxed);
++        mPayloadBytes.store(sample.payloadBytes, std::memory_order_relaxed);
++        mSequence.store(sequence + 2, std::memory_order_release);
+     }
+
+     Sample Read() const
+     {
+-        std::lock_guard<std::mutex> locker(mMutex);
+-        return mSample;
++        for (;;) {
++            const auto sequence = mSequence.load(std::memory_order_acquire);
++            if ((sequence & 1) != 0) {
++                continue;
++            }
++            const Sample sample{
++                mLines.load(std::memory_order_relaxed),
++                mNonemptyLines.load(std::memory_order_relaxed),
++                mPayloadBytes.load(std::memory_order_relaxed),
++            };
++            std::atomic_thread_fence(std::memory_order_acquire);
++            if (mSequence.load(std::memory_order_relaxed) == sequence) {
++                return sample;
++            }
++        }
+     }
+
+ private:
+-    mutable std::mutex mMutex;
+-    Sample mSample{};
++    static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
++    std::atomic<std::uint64_t> mSequence{0};
++    std::atomic<std::uint64_t> mLines{0};
++    std::atomic<std::uint64_t> mNonemptyLines{0};
++    std::atomic<std::uint64_t> mPayloadBytes{0};
+ };
+
+ int main()

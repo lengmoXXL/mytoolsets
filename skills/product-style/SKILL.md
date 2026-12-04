@@ -70,6 +70,18 @@ unsupported inputs it served.
   term, and the same kind of choice the same confirmation. Flag a second
   convention where one already serves.
 
+<!-- block: simple.match-approach -->
+### Match the Approach to the Problem
+
+Identify the problem, the desired outcome, and the constraints that serve it.
+
+If a replacement satisfies an existing constraint less directly or at greater
+cost, for example by adding coordination to recreate a guarantee, check
+whether the goal requires that constraint. When the answer affects the
+implementation, report the open question and how each answer changes the
+choice, even when outputs match.
+<!-- /block -->
+
 <!-- block: simple.orthogonal -->
 ### Orthogonal Interfaces
 
