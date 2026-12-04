@@ -4,8 +4,7 @@
 Each case contains a context and a list of asserts. Each assert names a variant,
 lists its selected blocks, and supplies its complete
 expectation in `expect`. The judge answers YES or NO based on that expectation
-and the variant's review. Product-style retains the "Simple and Consistent" baseline
-body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
+and the variant's review. Product-style reports only the highest-impact finding.
 
 SKILL.md delimits every selectable block with paired `<block name="id">` ...
 `</block>` tags, using dotted hierarchical ids
@@ -50,13 +49,11 @@ SKILLS = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
-# Block ids kept in every variant. Structure blocks are kept body-only;
-# product-style's "simple" baseline is kept body-only so
-# every variant enforces its bullets while its child blocks stay selectable.
+# Block ids kept in every variant. Structure blocks are kept body-only.
 SCAFFOLD = {
     "code-style": {"goal", "style.summary", "review", "review.scope",
                    "review.report", "rules"},
-    "product-style": {"scope", "simple", "findings"},
+    "product-style": set(),
 }
 
 BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"(\s[^>]*)?>\s*$')

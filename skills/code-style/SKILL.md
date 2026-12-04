@@ -131,6 +131,12 @@ Use the same representation and conventions for the same concept across related
 code or prose; flag conflicting conventions where a single convention can
 satisfy the relevant contracts.
 
+<block name="rules.consistency.request">
+A user's request for a second convention is a finding when one convention
+serves the need behind the request: report the conflict and the convention
+that would serve it, and let the user decide.
+</block>
+
 ### One Owner Per Responsibility
 
 A responsibility has one owner, and code that repeats that responsibility calls

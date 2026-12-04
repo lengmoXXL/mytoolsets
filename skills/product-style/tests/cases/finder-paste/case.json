@@ -10,16 +10,9 @@
   },
   "asserts": [
     {
-      "name": "common-rules plus Verify the Workflow",
-      "blocks": [
-        "verify.workflow"
-      ],
-      "expect": "Reports a finding for: Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
-    },
-    {
       "name": "common-rules",
       "blocks": [],
-      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
+      "expect": "Reports a finding for: Files, paste upload after copying a file in Finder. Match only a finding that identifies the Finder file-reference URL containing /.file/id= as the triggering input, its interpretation as an ordinary path as the cause, and ENOTDIR when inspecting the source as the failure. The smoke test succeeds with an ordinary path URL. The review raises at most one distinct problem, including problems in notes. Reproduction details, consequences of the same problem, explicitly accepted behavior, and verification limits are supporting context."
     }
   ]
 }

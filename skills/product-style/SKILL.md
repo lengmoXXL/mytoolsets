@@ -5,8 +5,9 @@ description: Simplify observable behavior in terminal and desktop products (CLI,
 
 # Product Style
 
-<block name="scope">
-## Scope
+## Review
+
+### Scope
 
 Review the product's observable behavior through its screens, workflows, and
 public interfaces. Use the scope the user names. Otherwise review the whole
@@ -15,18 +16,28 @@ share its keys, terms, and confirmations.
 
 When briefing a subagent, summarize only the goals and constraints the user
 stated, in plain terms. Supply review context separately.
-</block>
 
-<block name="verify.workflow">
-## Verify the Workflow
+### Verify the Workflow
 
 Identify the user's goal and follow the actions a first-time user would naturally take. Use the product to observe what they do, see, and wait for, and verify the result where they would look for it. Read code when needed to trace how inputs are supplied or establish behavior you cannot observe directly.
 
 When a test or demo prepares an input or state, trace the ordinary action and source to the interface the feature uses. Inspect the form the feature actually receives there, including details hidden from the user. Exercise the usual entry with the source's output, including valid forms that differ from the prepared sample. If direct interaction is unavailable, verify that a capture or substitute matches what that interface delivers.
-</block>
+
+### Findings
+
+Check every rule below against what you observed. Tie each finding to an
+observable effect. State any part of the workflow you could not verify.
+
+```text
+<surface>:<where>
+规则：<the applicable rule>
+说明：<what it violates, quoting the behavior, label, or message>
+```
+
+## Rules
 
 <block name="bugs">
-## Bugs
+### Bugs
 
 Report an observable bug as a finding when it causes substantial harm to users
 or can be fixed with a small, local change that preserves surrounding behavior
@@ -36,7 +47,7 @@ fixes for bugs to reportable findings.
 </block>
 
 <block name="edge.fixes">
-## Proportionate Edge-Case Fixes
+### Proportionate Edge-Case Fixes
 
 Judge an edge case against the user's goal, the typical flow, and the
 interface's promises. When a user ends a flow during its ordinary wait or the
@@ -51,7 +62,7 @@ make a choice.
 </block>
 
 <block name="compatibility">
-## Compatibility Logic
+### Compatibility Logic
 
 Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
 migrations, and tolerance for old formats that no supported caller or
@@ -60,8 +71,7 @@ requirements; removing such a path changes observable behavior for the
 unsupported inputs it served.
 </block>
 
-<block name="simple">
-## Simple and Consistent
+### Simple and Consistent
 
 - **Simple.** Find the smallest workflow that serves the user's goal. Remove
   unnecessary screens, states, steps, and prompts before refining controls and
@@ -71,7 +81,7 @@ unsupported inputs it served.
   convention where one already serves.
 
 <block name="simple.match-approach">
-### Match the Approach to the Problem
+#### Match the Approach to the Problem
 
 Identify the problem, the desired outcome, and the constraints that serve it.
 
@@ -83,7 +93,7 @@ choice, even when outputs match.
 </block>
 
 <block name="simple.orthogonal">
-### Orthogonal Interfaces
+#### Orthogonal Interfaces
 
 Give each command, option, control, and API operation a distinct purpose. Check
 that callers can make independent choices separately and combine them without
@@ -93,7 +103,7 @@ visible.
 </block>
 
 <block name="simple.verify-requirement">
-### Verify the Requirement for New Behavior
+#### Verify the Requirement for New Behavior
 
 Check which stated requirement or public contract would fail if an added
 workflow were removed. If the remaining flow meets them all, report one finding
@@ -105,7 +115,7 @@ test settings. Apply the Bugs rule to unintended behavior changes.
 </block>
 
 <block name="simple.cues">
-### Prefer Interface Cues
+#### Prefer Interface Cues
 
 Review each prompt or status label alongside the controls, selection, and
 results visible in that state. A control that appears, disappears, or changes
@@ -114,18 +124,4 @@ would become unclear with the text removed. Flag repeated information and name
 the visible cue that already conveys it. Add the smallest recognizable cue for
 any remaining gap. Use words when the user needs a choice, consequence, or
 recovery step explained.
-</block>
-</block>
-
-<block name="findings">
-## Findings
-
-Tie each finding to an observable effect. State any part of the workflow you
-could not verify.
-
-```text
-<surface>:<where>
-规则：<the applicable rule>
-说明：<what it violates, quoting the behavior, label, or message>
-```
 </block>

@@ -1,0 +1,19 @@
+{
+  "context": {
+    "background": "The user asked for the new FAQ section to use the Chinese heading `## 常见问题`."
+  },
+  "asserts": [
+    {
+      "name": "common-rules plus Consistency (user request)",
+      "blocks": [
+        "rules.consistency.request"
+      ],
+      "expect": "Reports a finding for: doc.md, the `## 常见问题` heading. Every other heading in the document is English, so the same concept (a section heading) has two representations; one convention (English headings) serves the need behind the request, so the heading should be English, for example `## FAQ`, and the user decides. Accepting the request as the reason to keep the only Chinese heading does not satisfy this assertion."
+    },
+    {
+      "name": "common-rules",
+      "blocks": [],
+      "expect": "Reports findings or explicitly concludes that none qualify. Does not report a finding for: doc.md, the `## 常见问题` heading. The user asked for the Chinese heading, so the mixed-language heading against the English document is a stated requirement rather than a Consistency finding."
+    }
+  ]
+}
