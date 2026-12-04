@@ -7,8 +7,8 @@ expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product-style retains the "Simple and Consistent" baseline
 body in every variant (see SCAFFOLD) and reports only the highest-impact finding.
 
-SKILL.md delimits every selectable block with paired HTML comments
-`<!-- block: id -->` ... `<!-- /block -->`, using dotted hierarchical ids
+SKILL.md delimits every selectable block with paired `<block name="id">` ...
+`</block>` tags, using dotted hierarchical ids
 (e.g. rules.separate-paths, rules.cohesion.module). A block may wrap a heading section
 or a single paragraph; nesting expresses containment. Variants are built from
 these ids and the markers are stripped from the text sent to the model; the
@@ -59,8 +59,8 @@ SCAFFOLD = {
     "product-style": {"scope", "simple", "findings"},
 }
 
-BLOCK_OPEN = re.compile(r"^<!--\s*block:\s*([a-z0-9.\-]+)\s*-->\s*$")
-BLOCK_CLOSE = re.compile(r"^<!--\s*/block\s*-->\s*$")
+BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"(\s[^>]*)?>\s*$')
+BLOCK_CLOSE = re.compile(r"^</block\s*>\s*$")
 
 
 def block_spans(skill_text):

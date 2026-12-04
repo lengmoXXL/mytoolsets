@@ -5,15 +5,15 @@ description: Simplify code, scripts, and configuration while preserving behavior
 
 # Code Style
 
-<!-- block: goal -->
+<block name="goal">
 ## Goal
 
 Simplify the implementation while preserving the observable behavior of the
 version under review. Make documentation easier to read while preserving its
 meaning. Bug fixes change behavior, so ignore bugs you notice during the review.
-<!-- /block -->
+</block>
 
-<!-- block: style.summary -->
+<block name="style.summary">
 ## Style Summary
 
 The style is minimal and direct: every unit, state, and step serves a stated
@@ -22,12 +22,12 @@ the same concept uses the same representation; each responsibility has one
 owner; structure mirrors containment and keeps related things together;
 information is ordered by dependency. Names and structure make the code
 self-explanatory.
-<!-- /block -->
+</block>
 
-<!-- block: review -->
+<block name="review">
 ## Review
 
-<!-- block: review.scope -->
+<block name="review.scope">
 ### What to review
 
 Use the scope the user names, defaulting to uncommitted changes. For a change
@@ -43,9 +43,9 @@ files to sections and outlines, then paragraphs and sentences. Apply the rules
 at every applicable boundary and classify a finding by the largest boundary
 that must change to resolve it; changing a function signature is a
 function-level finding even when its callers span several files.
-<!-- /block -->
+</block>
 
-<!-- block: review.report -->
+<block name="review.report">
 ### What to report
 
 Check all applicable boundaries in one pass and report the findings together,
@@ -65,19 +65,19 @@ the updated code from the largest boundary, since structural changes can
 invalidate earlier judgments. Continue within the authorized scope until all
 applicable checks pass or further work needs user input, then summarize the
 changes, validation, and any remaining findings.
-<!-- /block -->
-<!-- /block -->
+</block>
+</block>
 
-<!-- block: rules -->
+<block name="rules">
 ## Rules
 
-<!-- block: rules.preserve-behavior -->
+<block name="rules.preserve-behavior">
 ### Preserve Behavior
 
 Trace each proposed simplification to the affected callers. Check that the same
 inputs produce the same outputs, errors, and side effects. A simplification that
 requires a change to the product's behavior belongs in product review.
-<!-- /block -->
+</block>
 
 ### Minimal Implementation
 
@@ -85,15 +85,15 @@ Identify the requirement or invariant served by each unit, state, and step,
 using the user's requirements, API contracts, supported callers, and
 configuration as evidence.
 
-<!-- block: rules.minimal-edit -->
+<block name="rules.minimal-edit">
 Make the smallest change that achieves the requirement: when a larger
 rewrite or reorganization brings no significant gain in removing redundancy or
 improving clarity, keep the minimal edit instead of restructuring working code
 for marginal or cosmetic benefit, weighing each proposed diff against the
 benefit it delivers.
-<!-- /block -->
+</block>
 
-<!-- block: rules.separate-paths -->
+<block name="rules.separate-paths">
 ### Separate Paths Require Distinct Outcomes
 
 For each special case, trace the condition back to the entry point and follow
@@ -106,15 +106,15 @@ conversions that only relay the error to the same failure outcome; assess each
 test against the supported behavior rather than retaining a branch just because
 a test exercises it. For each finding, name the triggering state and explain
 which guarantee or caller contract makes the separate path unnecessary.
-<!-- /block -->
+</block>
 
-<!-- block: rules.unrequested-docs -->
+<block name="rules.unrequested-docs">
 ### Unrequested Documentation
 
 Flag documentation added outside the requested scope, including doc files,
 README sections, usage guides, and tutorial paragraphs. Assess existing
 documentation by the purpose it serves in the document.
-<!-- /block -->
+</block>
 
 ### Directness
 
@@ -147,14 +147,14 @@ responsibility (DAMP: descriptive and meaningful phrases); flag a helper
 extracted only to remove that textual similarity when it hides which value
 belongs to each use.
 
-<!-- block: rules.cohesion -->
+<block name="rules.cohesion">
 ### High Cohesion, Low Coupling
 
 Keep each unit focused on one responsibility and related work together, and
 minimize dependencies between units. Apply this from the largest boundary to the
 smallest.
 
-<!-- block: rules.cohesion.module -->
+<block name="rules.cohesion.module">
 In module design, one operation is one requirement; flag a package that serves
 no requirement of its own and hides no external mechanism a test can replace. A
 split is wrong when one operation's flow crosses several packages whose callers
@@ -162,9 +162,9 @@ must thread state between them, when packages only change together, or when a
 package holds only types or helpers that callers must combine into a complete
 operation; a merge is wrong when it joins packages with different requirements,
 callers, or axes of change because they touch the same data.
-<!-- /block -->
+</block>
 
-<!-- block: rules.cohesion.file -->
+<block name="rules.cohesion.file">
 Code and prose belong in the file whose purpose matches their responsibility;
 flag necessary content placed in a file about something else and move it to the
 right file instead of duplicating it there. Judge a file's purpose by what it
@@ -178,42 +178,42 @@ Recheck the file's containing directory against its resulting responsibility,
 even when the file itself is unchanged. Keep work specific to a component with
 that component. Place work that serves peer components in the same capacity in
 their shared scope.
-<!-- /block -->
+</block>
 
-<!-- block: rules.cohesion.declarations -->
+<block name="rules.cohesion.declarations">
 Keep declarations read or changed together in one place, such as a helper near
 its only caller or related functions in one contiguous group; flag file
 organization that scatters one task across unrelated files or distant
 declarations and forces the reader to jump back and forth.
-<!-- /block -->
+</block>
 
-<!-- block: rules.cohesion.type-levels -->
+<block name="rules.cohesion.type-levels">
 In a class or struct, each level holds members of the same group; flag members
 of different groups collapsed into one level and put each member inside the
 group it belongs to.
-<!-- /block -->
+</block>
 
-<!-- block: rules.cohesion.functions -->
+<block name="rules.cohesion.functions">
 Functions and methods expose coherent operations; flag wrappers and option
 machinery that only carry a value without providing a needed abstraction, and
 separate entry points that duplicate the same operation.
-<!-- /block -->
+</block>
 
-<!-- block: rules.cohesion.steps -->
+<block name="rules.cohesion.steps">
 Keep the branches of one decision in one place and one topic's logic in one
 contiguous block; use a variable immediately after modifying it, with nothing
 unrelated between the change and its use.
-<!-- /block -->
-<!-- /block -->
+</block>
+</block>
 
-<!-- block: rules.early-return -->
+<block name="rules.early-return">
 ### Control Flow Resolves Each Case Early
 
 Handle each failure before proceeding with work that requires success; use early
 returns where appropriate to keep the main path at the top indentation level.
-<!-- /block -->
+</block>
 
-<!-- block: rules.self-explanatory -->
+<block name="rules.self-explanatory">
 ### Self-Explanatory Code Over Comments
 
 Flag comments that restate what the code already says, such as narrating the
@@ -226,9 +226,9 @@ alternative the code does not take, such as a missing fallback or a rejected
 approach, narrates an absence instead of explaining the present code; flag it
 unless knowing about that absence is a constraint the reader needs to use the
 code correctly.
-<!-- /block -->
+</block>
 
-<!-- block: rules.gradual -->
+<block name="rules.gradual">
 ### Progressive Disclosure
 
 Present content so understanding builds gradually: each part sits where the
@@ -236,30 +236,30 @@ reader expects it and comes after what it depends on, keeping the reading
 smooth and the cognitive load low. Apply this from the largest boundary to the
 smallest.
 
-<!-- block: rules.gradual.outline -->
+<block name="rules.gradual.outline">
 In a document outline, each level holds a rule whose children are cases of it,
 or groups of related content; flag a case beside the rule it specializes.
-<!-- /block -->
+</block>
 
-<!-- block: rules.gradual.sections -->
+<block name="rules.gradual.sections">
 Content belongs under the heading whose promise matches its kind, regardless
 of the section's position or whether it is the only section: a requirement or
 prerequisite is not usage, and a heading that promises commands to run does not
 house requirements. Move misplaced content to the right section, creating it if
 needed, instead of duplicating it there.
-<!-- /block -->
+</block>
 
-<!-- block: rules.gradual.order -->
+<block name="rules.gradual.order">
 Put prerequisites before the procedure and foundational concepts before the
 sections that depend on them; keep one topic's sections together and flag an
 outline that forces readers to jump between unrelated threads.
-<!-- /block -->
+</block>
 
-<!-- block: rules.gradual.prose -->
+<block name="rules.gradual.prose">
 Put what a passage depends on before the passage, such as purpose before
 mechanism, a term before its first use, and an antecedent before its pronoun;
 flag forward references and interleaved threads that force the reader to double
 back.
-<!-- /block -->
-<!-- /block -->
-<!-- /block -->
+</block>
+</block>
+</block>
