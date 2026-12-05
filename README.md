@@ -45,6 +45,7 @@ configs/
 │   ├── tree-sitter.sh
 │   ├── uv.sh
 │   ├── wangcai-config.sh      # 旺财配置（init.ts 同步；local.ts 机器相关，缺失才生成）
+│   ├── zmux.sh                # zmux（GitHub Release 固定版本，sha256 校验）
 │   ├── compiler/               # 语言编译器/运行时
 │   │   ├── clang.sh
 │   │   ├── go.sh

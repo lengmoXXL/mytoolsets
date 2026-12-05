@@ -156,3 +156,32 @@ remove_managed_block() {
     mv "$tmp_file" "$file"
     echo "已删除: $file ($name)"
 }
+
+# require_sha256: 确认有可用的 sha256 工具（sha256sum 或 shasum），都没有则报错退出
+require_sha256() {
+    if ! command -v sha256sum &>/dev/null && ! command -v shasum &>/dev/null; then
+        echo "错误: 缺少依赖 sha256sum 或 shasum"
+        exit 1
+    fi
+}
+
+# sha256_file <path>: 输出文件的 sha256（需先调用 require_sha256）；优先 sha256sum，其次 shasum
+sha256_file() {
+    if command -v sha256sum &>/dev/null; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+# verify_sha256 <path> <expected>: 校验文件的 sha256，不一致则报错退出
+verify_sha256() {
+    local actual_checksum
+    actual_checksum="$(sha256_file "$1")"
+    if [[ "$actual_checksum" != "$2" ]]; then
+        echo "错误: SHA256 校验失败"
+        echo "  expected: $2"
+        echo "  actual:   $actual_checksum"
+        exit 1
+    fi
+}

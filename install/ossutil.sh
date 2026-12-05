@@ -62,19 +62,7 @@ for dep in curl unzip find install uname mktemp awk sed head; do
         exit 1
     fi
 done
-
-if command -v sha256sum &>/dev/null; then
-    sha256_file() {
-        sha256sum "$1" | awk '{print $1}'
-    }
-elif command -v shasum &>/dev/null; then
-    sha256_file() {
-        shasum -a 256 "$1" | awk '{print $1}'
-    }
-else
-    echo "错误: 缺少依赖 sha256sum 或 shasum"
-    exit 1
-fi
+require_sha256
 
 os="$(uname -s)"
 arch="$(uname -m)"
@@ -130,13 +118,7 @@ trap cleanup EXIT
 echo "下载 ossutil ${OSSUTIL_VERSION}..."
 curl -fL "$url" -o "$zip_file"
 
-actual_checksum="$(sha256_file "$zip_file")"
-if [[ "$actual_checksum" != "$checksum" ]]; then
-    echo "错误: SHA256 校验失败"
-    echo "  expected: $checksum"
-    echo "  actual:   $actual_checksum"
-    exit 1
-fi
+verify_sha256 "$zip_file" "$checksum"
 
 unzip -q "$zip_file" -d "$tmp_dir"
 

@@ -13,7 +13,7 @@ usage() {
 
 Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
-                  lua-lsp clice starpls typos-lsp(typos) rust sarasa aurulent droid
+                  lua-lsp clice starpls typos-lsp(typos) rust sarasa aurulent droid zmux
   npm             pi-agent(pi) pnpm playwright typescript-lsp bash-lsp pyright
   PyPI            tldr
   crates.io       tree-sitter
@@ -43,6 +43,7 @@ entry() {
         rust) echo "gh rust-lang/rust" ;;
         sarasa) echo "gh laishulu/Sarasa-Term-SC-Nerd" ;;
         aurulent | droid | droidsansmono) echo "gh ryanoasis/nerd-fonts" ;;
+        zmux) echo "gh smithersai/zmux" ;;
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
@@ -66,7 +67,7 @@ entry() {
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
 typos-lsp rust pi-agent pnpm playwright typescript-lsp bash-lsp pyright tldr tree-sitter
-go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid"
+go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux"
 
 latest() {
     local source="$1" target="$2"
