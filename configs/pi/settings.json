@@ -20,6 +20,10 @@
     "npm:pi-compact-tools"
   ],
   "defaultThinkingLevel": "high",
+  "modelThinkingLevels": {
+    "qwen-token-plan-cn/qwen4-max": "max",
+    "minimax-cn/MiniMax-M4": "max"
+  },
   "hideThinkingBlock": false,
   "defaultTools": [
     "+codemode"
