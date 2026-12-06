@@ -123,7 +123,8 @@ configs/
 │   │   ├── default.custom.yaml
 │   │   ├── squirrel.custom.yaml
 │   │   ├── cmds.schema.yaml
-│   │   ├── cmds.txt               # 「命令」方案自动机词库（每行一个 token 路径，可带 :注释 标注最后一个 token）
+│   │   ├── cmds.txt               # 「命令」方案手写词库（每行一个 token 路径，可带 :注释 标注最后一个 token）
+│   │   ├── cmds.fig.txt           # tools/fig2cmds.mjs 从 @withfig/autocomplete 生成的静态词库（git fd find grep rg）
 │   │   └── lua/
 │   │       ├── cmds.lua
 │   │       └── cmds_processor.lua
@@ -145,9 +146,10 @@ configs/
 │       └── run.py             # skill 回归测试
 └── tools/
     ├── build-perf-to-profile.sh
-    ├── cmds.py                  # 管理「命令」方案补充词库 cmds.user.txt（增删改 + 合法性校验）
+    ├── cmds.py                  # 管理「命令」方案补充词库 cmds.user.txt（增删改 + 合法性校验，合并 cmds.txt / cmds.fig.txt）
     ├── common.sh                # install 脚本共享函数（confirm_update / managed block / write-if-changed）
     ├── doc-research-init.sh      # 初始化文献调研项目（raw/tr/dist + 工作流 README）
+    ├── fig2cmds.mjs             # 从 @withfig/autocomplete 的 spec 生成 configs/rime/cmds.fig.txt（只取静态部分）
     ├── git-prune-merged.sh
     ├── latest-version.sh        # 查询工具的上游最新版本（--all 列出全部）
     ├── link.sh                  # 文本中的路径 -> OSC 8 终端超链接（存在性校验）

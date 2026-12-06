@@ -1,4 +1,4 @@
--- 命令方案的按键：Tab 在当前节点循环补全下一个字面量 token；
+-- 命令方案的按键：Tab 循环补全下一个 token；
 -- 下拉只有参数提示时空格上屏当前输入，其余情况空格作为普通输入。
 -- 返回值：1 已处理，2 交给后续 processor。
 
@@ -8,25 +8,25 @@ local cycle = nil
 
 local function tab(context)
     local input = context.input
-    -- 词库变了会重建 trie，循环里缓存的节点失效，从头开始
+    -- 词库变了会重建自动机，循环里缓存的状态失效，从头开始
     if cmds.sync() then
         cycle = nil
     end
-    local nodes, prefix, index, base
+    local states, used, prefix, index, base
     if cycle and cycle.input == input then
         -- 输入没变：接着上一轮的位置换下一个
-        nodes, prefix, index, base = cycle.nodes, cycle.prefix, cycle.index, cycle.base
+        states, used, prefix, index, base = cycle.states, cycle.used, cycle.prefix, cycle.index, cycle.base
     else
-        nodes, prefix, base = cmds.locate(input)
+        states, used, prefix, base = cmds.locate(input)
         index = 0
     end
-    local cands = cmds.completions(nodes, prefix)
+    local cands = cmds.completions(states, used, prefix)
     if #cands == 0 then
         return
     end
     local item = cands[index % #cands + 1]
     local text = (base ~= "" and base .. " " or "") .. item.text
-    cycle = { input = text, base = base, nodes = nodes, prefix = prefix, index = index + 1 }
+    cycle = { input = text, base = base, states = states, used = used, prefix = prefix, index = index + 1 }
     context:clear()
     context:push_input(text)
 end
