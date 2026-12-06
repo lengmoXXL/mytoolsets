@@ -1,6 +1,6 @@
 #!/bin/bash
 # 查询工具的上游最新版本
-# 来源: GitHub release / npm / npm next / PyPI / crates.io / go / node / zig / git commit
+# 来源: GitHub release / GitHub asset / npm / npm next / PyPI / crates.io / go / node / zig / git commit
 
 set -euo pipefail
 
@@ -14,6 +14,7 @@ usage() {
 Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
                   lua-lsp clice starpls typos-lsp(typos) rust sarasa aurulent droid zmux
+  GitHub asset    rime-ice
   npm             pi-agent(pi) pnpm playwright typescript-lsp bash-lsp pyright
   PyPI            tldr
   crates.io       tree-sitter
@@ -22,7 +23,7 @@ Packages:
 EOF
 }
 
-# entry <package> -> "<source> <target>"
+# entry <package> -> "<source> <target> [asset]"
 entry() {
     case "$1" in
         ripgrep | rg) echo "gh BurntSushi/ripgrep" ;;
@@ -44,6 +45,7 @@ entry() {
         sarasa) echo "gh laishulu/Sarasa-Term-SC-Nerd" ;;
         aurulent | droid | droidsansmono) echo "gh ryanoasis/nerd-fonts" ;;
         zmux) echo "gh smithersai/zmux" ;;
+        rime-ice) echo "ghasset iDvel/rime-ice full.zip" ;;
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
@@ -67,14 +69,18 @@ entry() {
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
 typos-lsp rust pi-agent pnpm playwright typescript-lsp bash-lsp pyright tldr tree-sitter
-go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux"
+go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice"
 
 latest() {
-    local source="$1" target="$2"
+    local source="$1" target="$2" asset="${3:-}"
     case "$source" in
         gh)
             curl -fsSL --max-time 20 "https://api.github.com/repos/${target}/releases/latest" |
                 python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])'
+            ;;
+        ghasset)
+            curl -fsSL --max-time 20 "https://api.github.com/repos/${target}/releases/latest" |
+                python3 -c 'import json, sys; a = next(x for x in json.load(sys.stdin)["assets"] if x["name"] == sys.argv[1]); print(a["digest"].split(":", 1)[-1])' "$asset"
             ;;
         npm)
             curl -fsSL --max-time 20 "https://registry.npmjs.org/${target}/latest" |
@@ -124,8 +130,8 @@ fi
 if [[ "${1:-}" == "--all" ]]; then
     printf '%-18s %s\n' "package" "latest"
     for package in $ALL_PACKAGES; do
-        read -r source target <<< "$(entry "$package")"
-        got="$(latest "$source" "$target" 2>/dev/null || true)"
+        read -r source target asset <<< "$(entry "$package")"
+        got="$(latest "$source" "$target" "$asset" 2>/dev/null || true)"
         printf '%-18s %s\n' "$package" "${got:-查询失败}"
     done
     exit 0
@@ -142,17 +148,19 @@ if ! fields="$(entry "$package")"; then
     usage >&2
     exit 1
 fi
-read -r source target <<< "$fields"
+read -r source target asset <<< "$fields"
 
-got="$(latest "$source" "$target" 2>/dev/null || true)"
+got="$(latest "$source" "$target" "$asset" 2>/dev/null || true)"
 if [[ -z "$got" ]]; then
     echo "错误: 无法获取 $package 的最新版本" >&2
     exit 1
 fi
 
 echo "package: $package"
-echo "source: $source $target"
+echo "source: $source $target${asset:+ $asset}"
 echo "latest: $got"
 if [[ "$source" == "gh" ]]; then
     echo "release: https://github.com/${target}/releases/tag/${got}"
+elif [[ "$source" == "ghasset" ]]; then
+    echo "release: https://github.com/${target}/releases/latest"
 fi
