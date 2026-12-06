@@ -1,25 +1,25 @@
--- 命令补全：词库（模板<TAB>描述）编译成 trie，候选是当前节点下的整条命令预览。
--- Tab 循环补全下一个字面量 token（见 cmds_processor.lua）；占位符 <name> 只在候选里提示，不进输入。
+-- 命令补全：词库（模板<TAB>描述）编译成 trie，候选是当前节点下可补全的下一个 token。
+-- Tab 循环补全下一个字面量 token（见 cmds_processor.lua）；占位符 <name> 不出候选、不进输入。
 -- 补充词库 cmds.user.txt 覆盖或删除基础词条（见 tools/cmds.py）。
 
 local DICT, USER_DICT = "cmds.txt", "cmds.user.txt"
 
 local function new_node()
-    return { lit = {}, order = {}, ph = nil, tpls = {} }
+    return { lit = {}, order = {} }
 end
 
 local root, loaded = new_node(), ""
 
-local function insert(tokens, desc)
+local function insert(tokens)
     local n = root
-    for i, tok in ipairs(tokens) do
-        local name = tok:match("^<([^<>]+)>$")
+    for _, tok in ipairs(tokens) do
         local child
-        if name then
-            if not n.ph then
-                n.ph = { name = name, node = new_node() }
+        if tok:match("^<[^<>]+>$") then
+            child = n.ph
+            if not child then
+                child = new_node()
+                n.ph = child
             end
-            child = n.ph.node
         else
             child = n.lit[tok]
             if not child then
@@ -29,11 +29,6 @@ local function insert(tokens, desc)
             end
         end
         n = child
-        local rest = {}
-        for j = i + 1, #tokens do
-            rest[#rest + 1] = tokens[j]
-        end
-        n.tpls[#n.tpls + 1] = { rest = rest, desc = desc }
     end
 end
 
@@ -56,16 +51,16 @@ local function sync()
     local entries = {}
     local function find(tpl)
         for i, e in ipairs(entries) do
-            if e.tpl == tpl then
+            if e == tpl then
                 return i
             end
         end
     end
     for line in text:gmatch("[^\n]+") do
-        local tpl, desc = line:match("^([^\t]+)\t(.+)$")
+        local tpl = line:match("^([^\t]+)\t")
         local del = line:match("^%- (.+)$")
         if tpl then
-            entries[find(tpl) or #entries + 1] = { tpl = tpl, desc = desc }
+            entries[find(tpl) or #entries + 1] = tpl
         elseif del then
             local i = find(del)
             if i then
@@ -73,12 +68,12 @@ local function sync()
             end
         end
     end
-    for _, e in ipairs(entries) do
+    for _, tpl in ipairs(entries) do
         local tokens = {}
-        for tok in e.tpl:gmatch("%S+") do
+        for tok in tpl:gmatch("%S+") do
             tokens[#tokens + 1] = tok
         end
-        insert(tokens, e.desc)
+        insert(tokens)
     end
     return true
 end
@@ -102,7 +97,7 @@ local function walk(tokens)
     for _, tok in ipairs(tokens) do
         local nxt = {}
         for _, n in ipairs(cur) do
-            local child = n.lit[tok] or (n.ph and n.ph.node)
+            local child = n.lit[tok] or n.ph
             if child then
                 nxt[#nxt + 1] = child
             end
@@ -128,39 +123,19 @@ local function completions(nodes, prefix)
         for _, tok in ipairs(n.order) do
             if not seen[tok] and tok:sub(1, #prefix) == prefix then
                 seen[tok] = true
-                list[#list + 1] = { token = tok, tpls = n.lit[tok].tpls }
+                list[#list + 1] = tok
             end
         end
     end
     return list
 end
 
-local function preview(base, token, rest)
-    local parts = {}
-    if base ~= "" then
-        parts[#parts + 1] = base
-    end
-    parts[#parts + 1] = token
-    for _, tok in ipairs(rest) do
-        parts[#parts + 1] = tok
-    end
-    return table.concat(parts, " ")
-end
-
 local function translate(input, seg)
     sync()
-    local nodes, partial, base = locate(input)
-    for _, c in ipairs(completions(nodes, partial)) do
-        for _, tpl in ipairs(c.tpls) do
-            yield(Candidate("cmd", seg.start, seg._end, preview(base, c.token, tpl.rest), tpl.desc))
-        end
-    end
-    for _, n in ipairs(nodes) do
-        if n.ph then
-            for _, tpl in ipairs(n.ph.node.tpls) do
-                yield(Candidate("cmd", seg.start, seg._end, preview(base, "<" .. n.ph.name .. ">", tpl.rest), tpl.desc))
-            end
-        end
+    local nodes, partial = locate(input)
+    for _, token in ipairs(completions(nodes, partial)) do
+        -- comment 参数必填，缺省时 librime-lua 报 string expected
+        yield(Candidate("cmd", seg.start, seg._end, token, ""))
     end
 end
 

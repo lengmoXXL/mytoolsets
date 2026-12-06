@@ -22,8 +22,8 @@ local function tab(context)
     if #cands == 0 then
         return
     end
-    local c = cands[index % #cands + 1]
-    local text = (base ~= "" and base .. " " or "") .. c.token .. " "
+    local token = cands[index % #cands + 1]
+    local text = (base ~= "" and base .. " " or "") .. token
     cycle = { input = text, base = base, nodes = nodes, prefix = prefix, index = index + 1 }
     context:clear()
     context:push_input(text)
