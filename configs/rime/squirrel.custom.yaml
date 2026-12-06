@@ -1,2 +1,3 @@
 patch:
-  style/font_point: 14
+  style/color_scheme: dark_temple
+  style/color_scheme_dark: dark_temple

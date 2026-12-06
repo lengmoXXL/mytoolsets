@@ -148,11 +148,12 @@ if [[ "$install_rime_ice" == "1" ]]; then
 fi
 
 # 用户目录含词库等运行时数据，只逐文件覆盖本脚本管理的配置
-while IFS= read -r rel; do
+# 清单走 fd 3，stdin 留给 write_file_if_changed 的更新确认
+while IFS= read -r -u 3 rel; do
     tmp="$(mktemp)"
     cp "$CONFIG_SOURCE/$rel" "$tmp"
     write_file_if_changed "$RIME_DIR/$rel" "$tmp"
-done < <(list_files "$CONFIG_SOURCE")
+done 3< <(list_files "$CONFIG_SOURCE")
 
 if [[ -x "$APP/Contents/MacOS/Squirrel" ]]; then
     "$APP/Contents/MacOS/Squirrel" --reload || true
