@@ -37,7 +37,7 @@
     }
   },
   "compaction": {
-    "reserveTokens": 700000
+    "reserveTokens": 500000
   },
   "enabledModels": [
     "deepseek/deepseek-flash",
