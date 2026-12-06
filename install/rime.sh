@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 安装鼠须管 Squirrel（Rime 的 macOS 发行版，固定版本 pkg）+ 雾凇拼音 rime-ice + 极简配置
-# 配置：雾凇拼音 +「命令」方案（lua 按词库做 Tab 补全，下拉只提示下一个 token）
+# 配置：雾凇拼音 +「命令」方案（lua 按词库做 Tab 补全：下拉提示下一个 token 和注释，参数位置提示占位符）
 # 用法: ./install/rime.sh [--remove] [--update]
 #   --update  未安装则跳过；版本、内容或配置不一致时确认后更新
 #   --remove  卸载 Squirrel、雾凇拼音与本脚本部署的配置（保留用户词库）

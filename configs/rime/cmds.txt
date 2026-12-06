@@ -1,59 +1,76 @@
-git add <path>	把文件加入暂存区
-git add -A	把所有改动加入暂存区
-git add -p	逐块选择要暂存的改动
-git bisect start	开始二分定位问题提交
-git bisect good	标记当前提交为正常
-git bisect bad	标记当前提交为有问题
-git bisect reset	结束二分并回到原来的位置
-git blame <file>	逐行查看最后修改的提交
-git branch	列出本地分支
-git branch <name>	创建分支
-git branch -d <name>	删除已合并的分支
-git branch -D <name>	强制删除分支
-git branch -a	列出本地和远程分支
-git checkout <branch>	切换到分支
-git checkout -b <name>	创建并切换到新分支
-git checkout -- <file>	丢弃工作区的改动
-git cherry-pick <commit>	把某个提交应用到当前分支
-git clean -fd	删除未跟踪的文件和目录
-git clone <url>	克隆仓库
-git commit -m <msg>	提交并写消息
-git commit --amend	修改上一次提交
-git commit --amend --no-edit	补充暂存内容到上一次提交，不改消息
-git config --global user.name <name>	设置全局用户名
-git config --global user.email <email>	设置全局邮箱
-git diff	查看工作区改动
-git diff --staged	查看已暂存的改动
-git fetch	拉取远程更新，不合并
-git fetch --all --prune	拉取所有远程并清理已删除的分支
-git init	初始化仓库
-git log	查看提交历史
-git log --oneline	单行显示历史
-git log --oneline --graph	单行图形化历史
-git merge <branch>	把分支合并进当前分支
-git merge --abort	放弃本次合并
-git pull	拉取并合并远程更新
-git pull --rebase	拉取并变基
-git push	推送当前分支
-git push -u origin <branch>	推送并设置上游分支
-git push --force-with-lease	安全强推
-git rebase <branch>	把当前分支变基到目标分支
-git rebase -i <commit>	交互式整理提交
-git rebase --continue	解决冲突后继续变基
-git rebase --abort	放弃本次变基
-git reset <commit>	把 HEAD 移到某个提交，改动留在工作区
-git reset --soft <commit>	把 HEAD 移到某个提交，改动留在暂存区
-git reset --hard <commit>	把 HEAD 移到某个提交并丢弃改动
-git restore <file>	丢弃工作区的改动
-git restore --staged <file>	把文件移出暂存区
-git revert <commit>	用一个新提交撤销某个提交
-git show <commit>	查看某个提交的详情
-git stash	暂存当前改动
-git stash pop	恢复最近一次暂存的改动
-git stash list	列出暂存的改动
-git status	查看仓库状态
-git status --short	精简状态
-git switch <branch>	切换到分支
-git switch -c <name>	创建并切换到新分支
-git tag	列出标签
-git tag <name>	创建标签
+git add <path>:要暂存的文件或目录
+git add -A:暂存所有改动，含新增和删除
+git add -p:逐块选择要暂存的改动
+git bisect:二分定位问题提交
+git bisect start:开始二分
+git bisect good:标记当前提交为正常
+git bisect bad:标记当前提交为有问题
+git bisect reset:结束二分并回到原来的位置
+git blame:逐行查看最后修改的提交
+git blame <file>:要查看的文件
+git branch <name>:新分支名
+git branch -d:删除已合并的分支
+git branch -d <name>:要删除的分支名
+git branch -D:强制删除分支
+git branch -D <name>:要删除的分支名
+git branch -a:列出本地和远程分支
+git checkout <branch>:要切换到的分支
+git checkout -b:创建并切换到新分支
+git checkout -b <name>:新分支名
+git checkout --:丢弃工作区的改动
+git checkout -- <file>:要还原的文件
+git cherry-pick:把某个提交应用到当前分支
+git cherry-pick <commit>:要应用的提交
+git clean:清理未跟踪的文件
+git clean -fd:删除未跟踪的文件和目录
+git clone <url>:仓库地址
+git commit -m:在命令行写提交消息
+git commit -m <msg>:提交消息
+git commit --amend:修改上一次提交
+git commit --amend --no-edit:不改消息，只补充暂存内容
+git config:读写配置
+git config --global:写入全局配置
+git config --global user.name:设置用户名
+git config --global user.name <name>:用户名
+git config --global user.email:设置邮箱
+git config --global user.email <email>:邮箱
+git diff --staged:查看已暂存的改动
+git fetch --all:拉取所有远程
+git fetch --all --prune:清理已删除的远程分支
+git init
+git log --oneline:单行显示
+git log --oneline --graph:图形化显示分支
+git merge <branch>:要合并进来的分支
+git merge --abort:放弃本次合并
+git pull --rebase:拉取后变基而不是合并
+git push -u:推送并设置上游分支
+git push -u origin:远程名
+git push -u origin <branch>:要推送的分支
+git push --force-with-lease:安全强推
+git rebase:变基
+git rebase <branch>:变基到的目标分支
+git rebase -i:交互式整理提交
+git rebase -i <commit>:从哪个提交开始整理
+git rebase --continue:解决冲突后继续
+git rebase --abort:放弃本次变基
+git reset <commit>:目标提交，改动留在工作区
+git reset --soft:改动留在暂存区
+git reset --soft <commit>:目标提交
+git reset --hard:丢弃改动
+git reset --hard <commit>:目标提交
+git restore:还原工作区或暂存区
+git restore <file>:要还原的文件
+git restore --staged:把文件移出暂存区
+git restore --staged <file>:要移出暂存区的文件
+git revert:用新提交撤销某个提交
+git revert <commit>:要撤销的提交
+git show:查看对象详情
+git show <commit>:要查看的提交
+git stash pop:恢复最近一次暂存的改动
+git stash list:列出暂存的改动
+git status --short:精简状态
+git switch <branch>:要切换到的分支
+git switch -c:创建并切换到新分支
+git switch -c <name>:新分支名
+git tag:标签管理
+git tag <name>:新标签名

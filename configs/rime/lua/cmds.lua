@@ -1,6 +1,6 @@
--- 命令补全：词库（模板<TAB>描述）编译成 trie，候选是当前节点下可补全的下一个 token。
--- Tab 循环补全下一个字面量 token（见 cmds_processor.lua）；占位符 <name> 不出候选、不进输入。
--- 补充词库 cmds.user.txt 覆盖或删除基础词条（见 tools/cmds.py）。
+-- 命令补全：词库描述自动机，每行一个 token 路径，可带 :注释 标注路径最后一个 token 的语义。
+-- 候选是当前节点下可补全的下一个 token；停在参数前时另出一条带注释的提示，占位符不进输入、不上屏。
+-- Tab 循环补全下一个字面量 token（见 cmds_processor.lua）；补充词库 cmds.user.txt 见 tools/cmds.py。
 
 local DICT, USER_DICT = "cmds.txt", "cmds.user.txt"
 
@@ -10,72 +10,27 @@ end
 
 local root, loaded = new_node(), ""
 
-local function insert(tokens)
+local function insert(tokens, note)
     local n = root
     for _, tok in ipairs(tokens) do
-        local child
-        if tok:match("^<[^<>]+>$") then
-            child = n.ph
-            if not child then
-                child = new_node()
-                n.ph = child
+        local name = tok:match("^<([^<>]+)>$")
+        if name then
+            if not n.ph then
+                n.ph = new_node()
+                n.ph.name = name
             end
+            n = n.ph
         else
-            child = n.lit[tok]
-            if not child then
-                child = new_node()
-                n.lit[tok] = child
+            if not n.lit[tok] then
+                n.lit[tok] = new_node()
                 n.order[#n.order + 1] = tok
             end
-        end
-        n = child
-    end
-end
-
--- 读入两个词库文件；内容变了就重建 trie，返回是否重建
-local function sync()
-    local content = {}
-    for _, name in ipairs({ DICT, USER_DICT }) do
-        local f = io.open(rime_api:get_user_data_dir() .. "/" .. name, "r")
-        if f then
-            content[#content + 1] = f:read("a")
-            f:close()
+            n = n.lit[tok]
         end
     end
-    local text = table.concat(content, "\n")
-    if text == loaded then
-        return false
+    if note then
+        n.note = note
     end
-    loaded = text
-    root = new_node()
-    local entries = {}
-    local function find(tpl)
-        for i, e in ipairs(entries) do
-            if e == tpl then
-                return i
-            end
-        end
-    end
-    for line in text:gmatch("[^\n]+") do
-        local tpl = line:match("^([^\t]+)\t")
-        local del = line:match("^%- (.+)$")
-        if tpl then
-            entries[find(tpl) or #entries + 1] = tpl
-        elseif del then
-            local i = find(del)
-            if i then
-                table.remove(entries, i)
-            end
-        end
-    end
-    for _, tpl in ipairs(entries) do
-        local tokens = {}
-        for tok in tpl:gmatch("%S+") do
-            tokens[#tokens + 1] = tok
-        end
-        insert(tokens)
-    end
-    return true
 end
 
 -- 切成完整 token 和末尾残词；有尾随空格时残词为空
@@ -110,32 +65,104 @@ local function walk(tokens)
     return cur
 end
 
+-- 读入两个词库文件；内容变了就重建 trie，返回是否重建
+local function sync()
+    local content = {}
+    for _, name in ipairs({ DICT, USER_DICT }) do
+        local f = io.open(rime_api:get_user_data_dir() .. "/" .. name, "r")
+        if f then
+            content[#content + 1] = f:read("a")
+            f:close()
+        end
+    end
+    local text = table.concat(content, "\n")
+    if text == loaded then
+        return false
+    end
+    loaded = text
+    root = new_node()
+    local declared, order = {}, {}
+    -- 后写的注释覆盖先写的；无注释的声明不抹掉已有注释；删除行去掉路径和注释
+    for line in text:gmatch("[^\n]+") do
+        local del = line:match("^%- (.+)$")
+        local path, note = line:match("^(.*):([^:]+)$")
+        if del then
+            declared[del] = nil
+            for i, p in ipairs(order) do
+                if p == del then
+                    table.remove(order, i)
+                    break
+                end
+            end
+        elseif not line:match("^#") then
+            path = path or line
+            if declared[path] == nil then
+                order[#order + 1] = path
+            end
+            declared[path] = note or declared[path] or false
+        end
+    end
+    for _, path in ipairs(order) do
+        local note = declared[path]
+        local tokens = {}
+        for tok in path:gmatch("%S+") do
+            tokens[#tokens + 1] = tok
+        end
+        insert(tokens, note)
+    end
+    return true
+end
+
 -- 输入 -> 当前节点集合、残词和已完成 token 的文本
 local function locate(input)
     local done, partial = split(input)
     return walk(done), partial, table.concat(done, " ")
 end
 
--- 当前节点下以 prefix 开头的字面量 token，按词库顺序
+-- 当前节点下以 prefix 开头的字面量 token（带注释），按词库顺序
 local function completions(nodes, prefix)
     local seen, list = {}, {}
     for _, n in ipairs(nodes) do
         for _, tok in ipairs(n.order) do
             if not seen[tok] and tok:sub(1, #prefix) == prefix then
                 seen[tok] = true
-                list[#list + 1] = tok
+                list[#list + 1] = { text = tok, note = n.lit[tok].note }
             end
         end
     end
     return list
 end
 
-local function translate(input, seg)
+-- 输入 -> 下拉内容：可补全的 token，和等待输入的占位符；先同步词库，文件变了就重建 trie
+local function dropdown(input)
     sync()
     local nodes, partial = locate(input)
-    for _, token in ipairs(completions(nodes, partial)) do
+    local items = completions(nodes, partial)
+    local placeholders, seen = {}, {}
+    if partial == "" then
+        for _, n in ipairs(nodes) do
+            local ph = n.ph
+            if ph and not seen[ph.name] then
+                seen[ph.name] = true
+                placeholders[#placeholders + 1] = ph
+            end
+        end
+    end
+    return items, placeholders
+end
+
+local function translate(input, seg)
+    local items, placeholders = dropdown(input)
+    for _, item in ipairs(items) do
         -- comment 参数必填，缺省时 librime-lua 报 string expected
-        yield(Candidate("cmd", seg.start, seg._end, token, ""))
+        yield(Candidate("cmd", seg.start, seg._end, item.text, item.note or ""))
+    end
+    for _, ph in ipairs(placeholders) do
+        local comment = "<" .. ph.name .. ">"
+        if ph.note then
+            comment = comment .. " " .. ph.note
+        end
+        yield(Candidate("cmd", seg.start, seg._end, input, comment))
     end
 end
 
@@ -143,5 +170,6 @@ return {
     sync = sync,
     locate = locate,
     completions = completions,
+    dropdown = dropdown,
     func = translate,
 }

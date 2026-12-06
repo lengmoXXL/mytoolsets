@@ -123,7 +123,7 @@ configs/
 │   │   ├── default.custom.yaml
 │   │   ├── squirrel.custom.yaml
 │   │   ├── cmds.schema.yaml
-│   │   ├── cmds.txt               # 「命令」方案词库（模板<TAB>描述）
+│   │   ├── cmds.txt               # 「命令」方案自动机词库（每行一个 token 路径，可带 :注释 标注最后一个 token）
 │   │   └── lua/
 │   │       ├── cmds.lua
 │   │       └── cmds_processor.lua

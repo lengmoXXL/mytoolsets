@@ -1,4 +1,5 @@
--- 命令方案的按键：Tab 在当前节点循环补全下一个字面量 token；回车上屏当前输入并清空循环状态。
+-- 命令方案的按键：Tab 在当前节点循环补全下一个字面量 token；
+-- 下拉只有参数提示时空格上屏当前输入，其余情况空格作为普通输入。
 -- 返回值：1 已处理，2 交给后续 processor。
 
 local cmds = require("cmds")
@@ -7,6 +8,7 @@ local cycle = nil
 
 local function tab(context)
     local input = context.input
+    -- 词库变了会重建 trie，循环里缓存的节点失效，从头开始
     if cmds.sync() then
         cycle = nil
     end
@@ -22,8 +24,8 @@ local function tab(context)
     if #cands == 0 then
         return
     end
-    local token = cands[index % #cands + 1]
-    local text = (base ~= "" and base .. " " or "") .. token
+    local item = cands[index % #cands + 1]
+    local text = (base ~= "" and base .. " " or "") .. item.text
     cycle = { input = text, base = base, nodes = nodes, prefix = prefix, index = index + 1 }
     context:clear()
     context:push_input(text)
@@ -43,8 +45,12 @@ return {
             tab(context)
             return 1
         end
-        if key:repr() == "Return" then
-            cycle = nil
+        if key:repr() == "space" then
+            local items, placeholders = cmds.dropdown(context.input)
+            if #items == 0 and #placeholders > 0 then
+                context:commit()
+                return 1
+            end
         end
         return 2
     end,
