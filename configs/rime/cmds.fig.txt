@@ -1,6 +1,6 @@
 # 由 tools/fig2cmds.mjs 生成，请勿手改
 # 来源: @withfig/autocomplete 2.692.3 (github.com/withfig/autocomplete)，MIT License，Copyright (c) 2021 Hercules Labs Inc. (Fig)
-# 命令: git fd find grep rg
+# 命令: git fd find grep rg du lsof tar ln
 git archive:Create an archive of files from a named tree
 git archive --format:Archive format
 git archive --format=tar
@@ -2206,3 +2206,758 @@ rg -H|--with-filename:Displays the file path for matches
 rg -w|--word-regexp:Only shows the matches surrounded by word boundaries
 rg <pattern>:A regular expression used for searching
 rg <pattern> <path...>:A file or directory to search
+du -a!{-s,-d}:Display an entry for each file in a file hierarchy
+du -c:Display a grand total
+du -H!{-L,-P}:Symbolic links on the command line are followed, symbolic...
+du -h!{-k,-m,-g}:"Human-readable" output. Use unit suffixes - Byte, Kiloby...
+du -g!{-k,-m,-h}:Display block counts in 1073741824-byte (1-Gbyte) blocks
+du -k!{-g,-m,-h}:Display block counts in 1024-byte (1-Kbyte) blocks
+du -m!{-g,-k,-h}:Display block counts in 1048576-byte (1-Mbyte) blocks
+du -I:Ignore files and directories matching the specified mask
+du -I=<mask>
+du -L!{-H,-P}:Symbolic links on the command line and in file hierarchie...
+du -r:Generate messages about directories that cannot be read,...
+du -P!{-H,-L}:No symbolic links are followed. This is the default
+du -d!{-a,-s}:Display an entry for all files and directories depth dire...
+du -d!{-a,-s}=0
+du -d!{-a,-s}=1
+du -d!{-a,-s}=2
+du -d!{-a,-s}=<depth>
+du -s!{-a,-d}:Display an entry for each specified file. (Equivalent to...
+du -x:Display an entry for each specified file. (Equivalent to...
+du <files...>
+lsof -h|--help:Help
+lsof -a:Apply AND to the selections (defaults to OR)
+lsof -b:Avoid kernel blocks
+lsof -c:Select the listing of files for processes executing a com...
+lsof -c=<string>
+lsof -d:Specify a list of file descriptors (FDs) to exclude from...
+lsof -d=<file>
+lsof -f:Inhibit path name arguments to be interpreted
+lsof -f=c:File structure use count
+lsof -f=g:File flag abbreviations
+lsof -f=G:File flags in hexadecimal
+lsof -f=<flags>
+lsof -F:Select fields to output
+lsof -F=a:Access - r = read; w = write; u = read/write
+lsof -F=c:Command name
+lsof -F=C:File struct share count
+lsof -F=d:Device character code
+lsof -F=D:Major/minor device number as 0x<hex>
+lsof -F=f:File descriptor (always selected)
+lsof -F=G:File flaGs
+lsof -F=i:Inode number
+lsof -F=k:Link count
+lsof -F=K:Task ID (TID)
+lsof -F=l:Lock - r/R = read; w/W = write; u = read/write
+lsof -F=L:Login name
+lsof -F=m:Marker between repeated output
+lsof -F=M:Task comMand name
+lsof -F=n:Comment, name, Internet addresses
+lsof -F=o:File offset as 0t<dec> or 0x<hex>
+lsof -F=p:Process ID (PID)
+lsof -F=g:Process group ID (PGID)
+lsof -F=P:Protocol name
+lsof -F=r:Raw device number as 0x<hex>
+lsof -F=R:PaRent PID
+lsof -F=s:File size
+lsof -F=S:Stream module and device names
+lsof -F=t:File type
+lsof -F=T:TCP/TPI info
+lsof -F=u:User ID (UID)
+lsof -F=0:(zero) use NUL field terminator instead of N
+lsof -F=<options>
+lsof -g:Exclude or select by process group IDs (PGID)
+lsof -g=<pgid>:Process Group ID (comma separated)
+lsof -i:Selects files by [46][protocol][@hostname|hostaddr][ -ser...
+lsof -i=<options>
+lsof -l:Inhibit conversion of user IDs to login names
+lsof -L:Disable listing of file link counts
+lsof -L=<number>?
+lsof -M:Disable portMap registration
+lsof -n:No host names
+lsof -N:Select NFS files
+lsof -o:List file offset
+lsof -O:No overhead *RISKY*
+lsof -p:Exclude or select process identification numbers (PIDs)
+lsof -p=<pids>:PIDs to select or exclude ( with ^)
+lsof -P:No port names
+lsof -r:Repeat every t seconds (15) forever
+lsof -r=<time>:Time per repeat
+lsof -R:List parent PID
+lsof -s:List file size or exclude/select protocol
+lsof -s=<protocol>?
+lsof -S:Stat timeout in seconds (lstat/readlink/stat)
+lsof -S=<timeout>?
+lsof -T:Disable TCP/TPI info
+lsof -T=f:Selects reporting of socket options/states/values and tcp...
+lsof -T=q:Selects queue length reporting
+lsof -T=s:Selects connection state reporting
+lsof -T=w:Selects window size reporting
+lsof -T=<info>
+lsof -t:Specify terse listing
+lsof -u:Exclude/select login|UID set
+lsof -u=<uids>
+lsof -U:Select Unix socket
+lsof -v:List version info
+lsof -V:Verbose search
+lsof -w:Disable warnings
+lsof -x:Cross over +d|+D File systems or symbolic links
+lsof -x=f:File system mount point cross-over processing
+lsof -x=l:Symbolic link cross-over processing
+lsof -x=<cross>
+lsof -X:File descriptor table only
+lsof <names...>:Select named files or files on named file systems
+tar A:Append archive to the end of another archive
+tar A <archive...>
+tar c:Create a new archive
+tar c --check-device!{--no-check-device}:Check device numbers when creating incremental archives
+tar c --level:Set dump level for created listed-incremental archive
+tar c --level=<number>
+tar c --no-check-device!{--check-device}:Do not check device numbers when creating incremental arc...
+tar c --ignore-failed-read:Do not exit with nonzero on unreadable files
+tar c --restrict:Disable the use of some potentially harmful options
+tar c --remove-files:Remove files from disk after adding them to the archive
+tar c -W|--verify:Verify the archive after writing it
+tar c --atime-preserve:Preserve access times on dumped files
+tar c --atime-preserve=replace?:Restore the times after reading
+tar c --atime-preserve=system?:Not setting the times in the first place
+tar c --atime-preserve=<method>?
+tar c --group:Force NAME as group for added files
+tar c --group=<name>:If GID is not supplied, NAME can be either a user name or...
+tar c --group-map:Read group translation map from FILE
+tar c --group-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar c --mode:Force symbolic mode CHANGES for added files
+tar c --mode=<changes>
+tar c --mtime:Set mtime for added files
+tar c --mtime=<date>:Either a date/time in almost arbitrary format, or the nam...
+tar c --owner:Force NAME as owner for added files
+tar c --owner=<name>:If UID is not supplied, NAME can be either a user name or...
+tar c --owner-map:Read owner translation map from FILE
+tar c --owner-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar c --sort:When creating an archive, sort directory entries accordin...
+tar c --sort=none
+tar c --sort=name
+tar c --sort=inode
+tar c --sort=<order>
+tar c --add-file:Add FILE to the archive
+tar c --add-file=<file>
+tar c --exclude:Exclude files matching PATTERN
+tar c --exclude=<pattern>:A glob-style wildcard pattern
+tar c --exclude-backups:Exclude backup and lock files
+tar c --exclude-caches!{--exclude-caches-all,--exclude-caches-under}:Exclude contents of directories containing file CACHEDIR....
+tar c --exclude-caches-all!{--exclude-caches,--exclude-caches-under}:Exclude directories containing file CACHEDIR.TAG and the...
+tar c --exclude-caches-under!{--exclude-caches,--exclude-caches-all}:Exclude everything under directories containing CACHEDIR.TAG
+tar c --exclude-ignore!{--exclude-ignore-recursive}:Read exclusion patterns from FILE in directory before dum...
+tar c --exclude-ignore!{--exclude-ignore-recursive}=<file>
+tar c --exclude-ignore-recursive!{--exclude-ignore}:Same as --exclude-ignore, except that patterns from FILE...
+tar c --exclude-ignore-recursive!{--exclude-ignore}=<file>
+tar c --exclude-tag!{--exclude-tag-all,--exclude-tag-under}:Exclude contents of directories containing FILE, except f...
+tar c --exclude-tag!{--exclude-tag-all,--exclude-tag-under}=<file>
+tar c --exclude-tag-all!{--exclude-tag,--exclude-tag-under}:Exclude directories containing FILE
+tar c --exclude-tag-all!{--exclude-tag,--exclude-tag-under}=<file>
+tar c --exclude-tag-under!{--exclude-tag,--exclude-tag-all}:Exclude everything under directories containing FILE
+tar c --exclude-tag-under!{--exclude-tag,--exclude-tag-all}=<file>
+tar c --exclude-vcs!{--exclude-vcs-ignores}:Exclude version control system directories
+tar c --exclude-vcs-ignores!{--exclude-vcs}:Exclude files that match patterns read from VCS-specific...
+tar c -h|--dereference:Follow symlinks; archive and dump the files they point to
+tar c --hard-dereference:Follow hard links; archive and dump the files they refer to
+tar c -N|--newer|--after-date:Only store files newer than DATE
+tar c -N|--newer|--after-date=<date>:If DATE starts with / or . it is taken to be a file name
+tar c --one-file-system:Stay in local file system when creating archive
+tar c -P|--absolute-names:Don't strip leading slashes from file names
+tar c --anchored!{--no-anchored}:Patterns match file name start
+tar c --ignore-case!{--no-ignore-case}:Ignore case
+tar c --no-anchored!{--anchored}:Patterns match after any /
+tar c --no-ignore-case!{--ignore-case}:Case sensitive matching
+tar c --no-wildcards!{--wildcards}:Verbatim string matching
+tar c --no-wildcards-match-slash!{--no-wildcards,--wildcards-match-slash}:Wildcards do not match /
+tar c --wildcards!{--no-wildcards}:Use wildcards
+tar c --wildcards-match-slash!{--no-wildcards,--no-wildcards-match-slash}:Wildcards match /
+tar c --clamp-mtime:Only set time when the file is more recent than what was...
+tar c -l|--check-links:Print a message if not all links are dumped
+tar c -a|--auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Use archive suffix to determine the compression program
+tar c -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter data through COMMAND
+tar c -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}=<command>
+tar c -j|--bzip2!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through bzip2
+tar c -J|--xz!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through xz
+tar c --lzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzip
+tar c --lzma!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzma
+tar c --lzop!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzop
+tar c --no-auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Do not use archive suffix to determine the compression pr...
+tar c -z|--gzip|--gunzip|--ungzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through gzip
+tar c -Z|--compress|--uncompress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through compress
+tar c --zstd!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through zstd
+tar c --transform|--xform:Use sed replace EXPRESSION to transform file names
+tar c --transform|--xform=<expression>
+tar c --checkpoint:Display progress messages every Nth record
+tar c --checkpoint=<n>?
+tar c --checkpoint-action:Run ACTION on each checkpoint
+tar c --checkpoint-action=<action>
+tar c --full-time:Print file time to its full resolution
+tar c --utc:Print file modification times in UTC
+tar c -b|--blocking-factor:Set record size to BLOCKSx512 bytes
+tar c -b|--blocking-factor=<blocks>
+tar c --record-size:Set record size
+tar c --record-size=Blocks
+tar c --record-size=Bytes
+tar c --record-size=Gigabytes
+tar c --record-size=Kilobytes
+tar c --record-size=Megabytes
+tar c --record-size=Petabytes
+tar c --record-size=Terabytes
+tar c --record-size=Words
+tar c --record-size=<number>:The number of bytes per record
+tar c -H|--format!{--old-archive,--portability,--posix,-o}:Create archive of the given format
+tar c -H|--format!{--old-archive,--portability,--posix,-o}=gnu:GNU tar 1.13.x format
+tar c -H|--format!{--old-archive,--portability,--posix,-o}=oldgnu:GNU format as per tar <= 1.12
+tar c -H|--format!{--old-archive,--portability,--posix,-o}=ustar:POSIX 1003.1-1988 (ustar) format
+tar c -H|--format!{--old-archive,--portability,--posix,-o}=v7:Old V7 tar format
+tar c -H|--format!{--old-archive,--portability,--posix,-o}=<format>
+tar c --old-archive|--portability!{-H,--format,--pax-option,--posix,-o}:Same as --format=v7
+tar c --pax-option!{--old-archive,--portability,--old-archive,--portability,--posix,-o}:Control pax keywords when creating PAX archives
+tar c --pax-option!{--old-archive,--portability,--old-archive,--portability,--posix,-o}=<keyword>
+tar c --posix!{-H,--format,--old-archive,--portability,--pax-option}:Same as --format=posix
+tar c -V|--label:Create archive with volume name TEXT
+tar c -V|--label=<text>
+tar c --warning*^:Enable or disable warning messages identified by KEYWORD
+tar c --warning*^=all:Enable all warning messages
+tar c --warning*^=none:Disable all warning messages
+tar c --warning*^=filename-with-nuls:"%s - file name read contains nul character"
+tar c --warning*^=no-filename-with-nuls:No "%s - file name read contains nul character"
+tar c --warning*^=alone-zero-block:"A lone zero block at %s"
+tar c --warning*^=no-alone-zero-block:No "A lone zero block at %s"
+tar c --warning*^=cachedir:"%s - contains a cache directory tag %s; %s"
+tar c --warning*^=no-cachedir:No "%s - contains a cache directory tag %s; %s"
+tar c --warning*^=file-shrank:"%s - File shrank by %s bytes; padding with zeros"
+tar c --warning*^=no-file-shrank:No "%s - File shrank by %s bytes; padding with zeros"
+tar c --warning*^=xdev:"%s - file is on a different filesystem; not dumped"
+tar c --warning*^=no-xdev:No "%s - file is on a different filesystem; not dumped"
+tar c --warning*^=file-ignored:"%s - Unknown file type; file ignored", "%s - socket igno...
+tar c --warning*^=no-file-ignored:No "%s - Unknown file type; file ignored", "%s - socket i...
+tar c --warning*^=file-unchanged:"%s - file is unchanged; not dumped"
+tar c --warning*^=no-file-unchanged:No "%s - file is unchanged; not dumped"
+tar c --warning*^=ignore-archive:"%s - file is the archive; not dumped"
+tar c --warning*^=no-ignore-archive:No "%s - file is the archive; not dumped"
+tar c --warning*^=file-removed:"%s - File removed before we read it"
+tar c --warning*^=no-file-removed:No "%s - File removed before we read it"
+tar c --warning*^=file-changed:"%s - file changed as we read it"
+tar c --warning*^=no-file-changed:No "%s - file changed as we read it"
+tar c --warning*^=failed-read:Enables warnings about unreadable files or directories
+tar c --warning*^=no-failed-read:Suppresses warnings about unreadable files or directories
+tar c --warning*^=<keyword>
+tar c -o!{-H,--format,--old-archive,--portability,--posix,-o}:Same as --old-archive
+tar c -f|--file:Use archive file or device ARCHIVE
+tar c -f|--file=<archive>
+tar c --force-local:Archive file is local even if it has a colon
+tar c -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar c -F|--info-script|--new-volume-script=<command>
+tar c -L|--tape-length:Change tape after writing Nx1024 bytes
+tar c -L|--tape-length=Blocks
+tar c -L|--tape-length=Bytes
+tar c -L|--tape-length=Gigabytes
+tar c -L|--tape-length=Kilobytes
+tar c -L|--tape-length=Megabytes
+tar c -L|--tape-length=Petabytes
+tar c -L|--tape-length=Terabytes
+tar c -L|--tape-length=Words
+tar c -L|--tape-length=<n>
+tar c -M|--multi-volume:Create/list/extract multi-volume archive
+tar c --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar c --rmt-command=<command>
+tar c --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar c --rsh-command=<command>
+tar c --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar c --volno-file=<file>
+tar c <file...>
+tar d:Find differences between archive and file system
+tar d -f|--file:Use archive file or device ARCHIVE
+tar d -f|--file=<archive>
+tar d --force-local:Archive file is local even if it has a colon
+tar d -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar d -F|--info-script|--new-volume-script=<command>
+tar d -L|--tape-length:Change tape after writing Nx1024 bytes
+tar d -L|--tape-length=Blocks
+tar d -L|--tape-length=Bytes
+tar d -L|--tape-length=Gigabytes
+tar d -L|--tape-length=Kilobytes
+tar d -L|--tape-length=Megabytes
+tar d -L|--tape-length=Petabytes
+tar d -L|--tape-length=Terabytes
+tar d -L|--tape-length=Words
+tar d -L|--tape-length=<n>
+tar d -M|--multi-volume:Create/list/extract multi-volume archive
+tar d --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar d --rmt-command=<command>
+tar d --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar d --rsh-command=<command>
+tar d --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar d --volno-file=<file>
+tar d --occurrence:Process only the Nth occurrence of each file in the archive
+tar d --occurrence=<n>?
+tar d <file...>
+tar t:List the contents of an archive
+tar t -f|--file:Use archive file or device ARCHIVE
+tar t -f|--file=<archive>
+tar t --force-local:Archive file is local even if it has a colon
+tar t -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar t -F|--info-script|--new-volume-script=<command>
+tar t -L|--tape-length:Change tape after writing Nx1024 bytes
+tar t -L|--tape-length=Blocks
+tar t -L|--tape-length=Bytes
+tar t -L|--tape-length=Gigabytes
+tar t -L|--tape-length=Kilobytes
+tar t -L|--tape-length=Megabytes
+tar t -L|--tape-length=Petabytes
+tar t -L|--tape-length=Terabytes
+tar t -L|--tape-length=Words
+tar t -L|--tape-length=<n>
+tar t -M|--multi-volume:Create/list/extract multi-volume archive
+tar t --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar t --rmt-command=<command>
+tar t --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar t --rsh-command=<command>
+tar t --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar t --volno-file=<file>
+tar t -n|--seek!{--no-seek}:Assume the archive is seekable
+tar t --no-seek!{-n,--seek}:Assume the archive is not seekable
+tar t --occurrence:Process only the Nth occurrence of each file in the archive
+tar t --occurrence=<n>?
+tar t -B|--read-full-records:When listing or extracting, accept incomplete input recor...
+tar t -i|--ignore-zeros:Ignore zeroed blocks in archive
+tar t -V|--label:Use TEXT as a globbing pattern for volume name
+tar t -V|--label=<text>
+tar t -a|--auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Use archive suffix to determine the compression program
+tar t -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter data through COMMAND
+tar t -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}=<command>
+tar t -j|--bzip2!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through bzip2
+tar t -J|--xz!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through xz
+tar t --lzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzip
+tar t --lzma!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzma
+tar t --lzop!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzop
+tar t --no-auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Do not use archive suffix to determine the compression pr...
+tar t -z|--gzip|--gunzip|--ungzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through gzip
+tar t -Z|--compress|--uncompress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through compress
+tar t --zstd!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through zstd
+tar t --transform|--xform:Use sed replace EXPRESSION to transform file names
+tar t --transform|--xform=<expression>
+tar t --checkpoint:Display progress messages every Nth record
+tar t --checkpoint=<n>?
+tar t --checkpoint-action:Run ACTION on each checkpoint
+tar t --checkpoint-action=<action>
+tar t --full-time:Print file time to its full resolution
+tar t --utc:Print file modification times in UTC
+tar t -K|--starting-file:Begin at the given member in the archive
+tar t -K|--starting-file=<member>
+tar t --show-omitted-dirs:List each directory that does not match search criteria
+tar t <member...>
+tar r:Append files to the end of an archive
+tar r -f|--file:Use archive file or device ARCHIVE
+tar r -f|--file=<archive>
+tar r --force-local:Archive file is local even if it has a colon
+tar r -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar r -F|--info-script|--new-volume-script=<command>
+tar r -L|--tape-length:Change tape after writing Nx1024 bytes
+tar r -L|--tape-length=Blocks
+tar r -L|--tape-length=Bytes
+tar r -L|--tape-length=Gigabytes
+tar r -L|--tape-length=Kilobytes
+tar r -L|--tape-length=Megabytes
+tar r -L|--tape-length=Petabytes
+tar r -L|--tape-length=Terabytes
+tar r -L|--tape-length=Words
+tar r -L|--tape-length=<n>
+tar r -M|--multi-volume:Create/list/extract multi-volume archive
+tar r --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar r --rmt-command=<command>
+tar r --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar r --rsh-command=<command>
+tar r --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar r --volno-file=<file>
+tar r --ignore-failed-read:Do not exit with nonzero on unreadable files
+tar r --restrict:Disable the use of some potentially harmful options
+tar r --remove-files:Remove files from disk after adding them to the archive
+tar r -W|--verify:Verify the archive after writing it
+tar r --atime-preserve:Preserve access times on dumped files
+tar r --atime-preserve=replace?:Restore the times after reading
+tar r --atime-preserve=system?:Not setting the times in the first place
+tar r --atime-preserve=<method>?
+tar r --group:Force NAME as group for added files
+tar r --group=<name>:If GID is not supplied, NAME can be either a user name or...
+tar r --group-map:Read group translation map from FILE
+tar r --group-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar r --mode:Force symbolic mode CHANGES for added files
+tar r --mode=<changes>
+tar r --mtime:Set mtime for added files
+tar r --mtime=<date>:Either a date/time in almost arbitrary format, or the nam...
+tar r --owner:Force NAME as owner for added files
+tar r --owner=<name>:If UID is not supplied, NAME can be either a user name or...
+tar r --owner-map:Read owner translation map from FILE
+tar r --owner-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar r --sort:When creating an archive, sort directory entries accordin...
+tar r --sort=none
+tar r --sort=name
+tar r --sort=inode
+tar r --sort=<order>
+tar r --add-file:Add FILE to the archive
+tar r --add-file=<file>
+tar r --exclude:Exclude files matching PATTERN
+tar r --exclude=<pattern>:A glob-style wildcard pattern
+tar r --exclude-backups:Exclude backup and lock files
+tar r --exclude-caches!{--exclude-caches-all,--exclude-caches-under}:Exclude contents of directories containing file CACHEDIR....
+tar r --exclude-caches-all!{--exclude-caches,--exclude-caches-under}:Exclude directories containing file CACHEDIR.TAG and the...
+tar r --exclude-caches-under!{--exclude-caches,--exclude-caches-all}:Exclude everything under directories containing CACHEDIR.TAG
+tar r --exclude-ignore!{--exclude-ignore-recursive}:Read exclusion patterns from FILE in directory before dum...
+tar r --exclude-ignore!{--exclude-ignore-recursive}=<file>
+tar r --exclude-ignore-recursive!{--exclude-ignore}:Same as --exclude-ignore, except that patterns from FILE...
+tar r --exclude-ignore-recursive!{--exclude-ignore}=<file>
+tar r --exclude-tag!{--exclude-tag-all,--exclude-tag-under}:Exclude contents of directories containing FILE, except f...
+tar r --exclude-tag!{--exclude-tag-all,--exclude-tag-under}=<file>
+tar r --exclude-tag-all!{--exclude-tag,--exclude-tag-under}:Exclude directories containing FILE
+tar r --exclude-tag-all!{--exclude-tag,--exclude-tag-under}=<file>
+tar r --exclude-tag-under!{--exclude-tag,--exclude-tag-all}:Exclude everything under directories containing FILE
+tar r --exclude-tag-under!{--exclude-tag,--exclude-tag-all}=<file>
+tar r --exclude-vcs!{--exclude-vcs-ignores}:Exclude version control system directories
+tar r --exclude-vcs-ignores!{--exclude-vcs}:Exclude files that match patterns read from VCS-specific...
+tar r -h|--dereference:Follow symlinks; archive and dump the files they point to
+tar r --hard-dereference:Follow hard links; archive and dump the files they refer to
+tar r -N|--newer|--after-date:Only store files newer than DATE
+tar r -N|--newer|--after-date=<date>:If DATE starts with / or . it is taken to be a file name
+tar r --one-file-system:Stay in local file system when creating archive
+tar r -P|--absolute-names:Don't strip leading slashes from file names
+tar r --anchored!{--no-anchored}:Patterns match file name start
+tar r --ignore-case!{--no-ignore-case}:Ignore case
+tar r --no-anchored!{--anchored}:Patterns match after any /
+tar r --no-ignore-case!{--ignore-case}:Case sensitive matching
+tar r --no-wildcards!{--wildcards}:Verbatim string matching
+tar r --no-wildcards-match-slash!{--no-wildcards,--wildcards-match-slash}:Wildcards do not match /
+tar r --wildcards!{--no-wildcards}:Use wildcards
+tar r --wildcards-match-slash!{--no-wildcards,--no-wildcards-match-slash}:Wildcards match /
+tar r --clamp-mtime:Only set time when the file is more recent than what was...
+tar r -l|--check-links:Print a message if not all links are dumped
+tar r -a|--auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Use archive suffix to determine the compression program
+tar r -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter data through COMMAND
+tar r -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}=<command>
+tar r -j|--bzip2!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through bzip2
+tar r -J|--xz!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through xz
+tar r --lzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzip
+tar r --lzma!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzma
+tar r --lzop!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzop
+tar r --no-auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Do not use archive suffix to determine the compression pr...
+tar r -z|--gzip|--gunzip|--ungzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through gzip
+tar r -Z|--compress|--uncompress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through compress
+tar r --zstd!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through zstd
+tar r --transform|--xform:Use sed replace EXPRESSION to transform file names
+tar r --transform|--xform=<expression>
+tar r --checkpoint:Display progress messages every Nth record
+tar r --checkpoint=<n>?
+tar r --checkpoint-action:Run ACTION on each checkpoint
+tar r --checkpoint-action=<action>
+tar r --full-time:Print file time to its full resolution
+tar r --utc:Print file modification times in UTC
+tar r <file...>
+tar u:Append files which are newer than the corresponding copy...
+tar u -f|--file:Use archive file or device ARCHIVE
+tar u -f|--file=<archive>
+tar u --force-local:Archive file is local even if it has a colon
+tar u -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar u -F|--info-script|--new-volume-script=<command>
+tar u -L|--tape-length:Change tape after writing Nx1024 bytes
+tar u -L|--tape-length=Blocks
+tar u -L|--tape-length=Bytes
+tar u -L|--tape-length=Gigabytes
+tar u -L|--tape-length=Kilobytes
+tar u -L|--tape-length=Megabytes
+tar u -L|--tape-length=Petabytes
+tar u -L|--tape-length=Terabytes
+tar u -L|--tape-length=Words
+tar u -L|--tape-length=<n>
+tar u -M|--multi-volume:Create/list/extract multi-volume archive
+tar u --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar u --rmt-command=<command>
+tar u --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar u --rsh-command=<command>
+tar u --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar u --volno-file=<file>
+tar u --ignore-failed-read:Do not exit with nonzero on unreadable files
+tar u --restrict:Disable the use of some potentially harmful options
+tar u --remove-files:Remove files from disk after adding them to the archive
+tar u -W|--verify:Verify the archive after writing it
+tar u --atime-preserve:Preserve access times on dumped files
+tar u --atime-preserve=replace?:Restore the times after reading
+tar u --atime-preserve=system?:Not setting the times in the first place
+tar u --atime-preserve=<method>?
+tar u --group:Force NAME as group for added files
+tar u --group=<name>:If GID is not supplied, NAME can be either a user name or...
+tar u --group-map:Read group translation map from FILE
+tar u --group-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar u --mode:Force symbolic mode CHANGES for added files
+tar u --mode=<changes>
+tar u --mtime:Set mtime for added files
+tar u --mtime=<date>:Either a date/time in almost arbitrary format, or the nam...
+tar u --owner:Force NAME as owner for added files
+tar u --owner=<name>:If UID is not supplied, NAME can be either a user name or...
+tar u --owner-map:Read owner translation map from FILE
+tar u --owner-map=<file>:Each non-empty line in FILE defines translation for a sin...
+tar u --sort:When creating an archive, sort directory entries accordin...
+tar u --sort=none
+tar u --sort=name
+tar u --sort=inode
+tar u --sort=<order>
+tar u --add-file:Add FILE to the archive
+tar u --add-file=<file>
+tar u --exclude:Exclude files matching PATTERN
+tar u --exclude=<pattern>:A glob-style wildcard pattern
+tar u --exclude-backups:Exclude backup and lock files
+tar u --exclude-caches!{--exclude-caches-all,--exclude-caches-under}:Exclude contents of directories containing file CACHEDIR....
+tar u --exclude-caches-all!{--exclude-caches,--exclude-caches-under}:Exclude directories containing file CACHEDIR.TAG and the...
+tar u --exclude-caches-under!{--exclude-caches,--exclude-caches-all}:Exclude everything under directories containing CACHEDIR.TAG
+tar u --exclude-ignore!{--exclude-ignore-recursive}:Read exclusion patterns from FILE in directory before dum...
+tar u --exclude-ignore!{--exclude-ignore-recursive}=<file>
+tar u --exclude-ignore-recursive!{--exclude-ignore}:Same as --exclude-ignore, except that patterns from FILE...
+tar u --exclude-ignore-recursive!{--exclude-ignore}=<file>
+tar u --exclude-tag!{--exclude-tag-all,--exclude-tag-under}:Exclude contents of directories containing FILE, except f...
+tar u --exclude-tag!{--exclude-tag-all,--exclude-tag-under}=<file>
+tar u --exclude-tag-all!{--exclude-tag,--exclude-tag-under}:Exclude directories containing FILE
+tar u --exclude-tag-all!{--exclude-tag,--exclude-tag-under}=<file>
+tar u --exclude-tag-under!{--exclude-tag,--exclude-tag-all}:Exclude everything under directories containing FILE
+tar u --exclude-tag-under!{--exclude-tag,--exclude-tag-all}=<file>
+tar u --exclude-vcs!{--exclude-vcs-ignores}:Exclude version control system directories
+tar u --exclude-vcs-ignores!{--exclude-vcs}:Exclude files that match patterns read from VCS-specific...
+tar u -h|--dereference:Follow symlinks; archive and dump the files they point to
+tar u --hard-dereference:Follow hard links; archive and dump the files they refer to
+tar u -N|--newer|--after-date:Only store files newer than DATE
+tar u -N|--newer|--after-date=<date>:If DATE starts with / or . it is taken to be a file name
+tar u --one-file-system:Stay in local file system when creating archive
+tar u -P|--absolute-names:Don't strip leading slashes from file names
+tar u --anchored!{--no-anchored}:Patterns match file name start
+tar u --ignore-case!{--no-ignore-case}:Ignore case
+tar u --no-anchored!{--anchored}:Patterns match after any /
+tar u --no-ignore-case!{--ignore-case}:Case sensitive matching
+tar u --no-wildcards!{--wildcards}:Verbatim string matching
+tar u --no-wildcards-match-slash!{--no-wildcards,--wildcards-match-slash}:Wildcards do not match /
+tar u --wildcards!{--no-wildcards}:Use wildcards
+tar u --wildcards-match-slash!{--no-wildcards,--no-wildcards-match-slash}:Wildcards match /
+tar u --clamp-mtime:Only set time when the file is more recent than what was...
+tar u -l|--check-links:Print a message if not all links are dumped
+tar u -a|--auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Use archive suffix to determine the compression program
+tar u -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter data through COMMAND
+tar u -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}=<command>
+tar u -j|--bzip2!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through bzip2
+tar u -J|--xz!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through xz
+tar u --lzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzip
+tar u --lzma!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzma
+tar u --lzop!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzop
+tar u --no-auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Do not use archive suffix to determine the compression pr...
+tar u -z|--gzip|--gunzip|--ungzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through gzip
+tar u -Z|--compress|--uncompress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through compress
+tar u --zstd!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through zstd
+tar u --transform|--xform:Use sed replace EXPRESSION to transform file names
+tar u --transform|--xform=<expression>
+tar u --checkpoint:Display progress messages every Nth record
+tar u --checkpoint=<n>?
+tar u --checkpoint-action:Run ACTION on each checkpoint
+tar u --checkpoint-action=<action>
+tar u --full-time:Print file time to its full resolution
+tar u --utc:Print file modification times in UTC
+tar u <file...>
+tar x:Extract files from an archive
+tar x -f|--file:Use archive file or device ARCHIVE
+tar x -f|--file=<archive>
+tar x --force-local:Archive file is local even if it has a colon
+tar x -F|--info-script|--new-volume-script:Run COMMAND at the end of each tape
+tar x -F|--info-script|--new-volume-script=<command>
+tar x -L|--tape-length:Change tape after writing Nx1024 bytes
+tar x -L|--tape-length=Blocks
+tar x -L|--tape-length=Bytes
+tar x -L|--tape-length=Gigabytes
+tar x -L|--tape-length=Kilobytes
+tar x -L|--tape-length=Megabytes
+tar x -L|--tape-length=Petabytes
+tar x -L|--tape-length=Terabytes
+tar x -L|--tape-length=Words
+tar x -L|--tape-length=<n>
+tar x -M|--multi-volume:Create/list/extract multi-volume archive
+tar x --rmt-command:Use COMMAND instead of rmt when accessing remote archives
+tar x --rmt-command=<command>
+tar x --rsh-command:Use COMMAND instead of rsh when accessing remote archives
+tar x --rsh-command=<command>
+tar x --volno-file:Tar will keep track of which volume of a multi-volume arc...
+tar x --volno-file=<file>
+tar x -n|--seek!{--no-seek}:Assume the archive is seekable
+tar x --no-seek!{-n,--seek}:Assume the archive is not seekable
+tar x --occurrence:Process only the Nth occurrence of each file in the archive
+tar x --occurrence=<n>?
+tar x -B|--read-full-records:When listing or extracting, accept incomplete input recor...
+tar x -i|--ignore-zeros:Ignore zeroed blocks in archive
+tar x -V|--label:Use TEXT as a globbing pattern for volume name
+tar x -V|--label=<text>
+tar x -a|--auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Use archive suffix to determine the compression program
+tar x -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter data through COMMAND
+tar x -I|--use-compress-program!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}=<command>
+tar x -j|--bzip2!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through bzip2
+tar x -J|--xz!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through xz
+tar x --lzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzip
+tar x --lzma!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzma
+tar x --lzop!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through lzop
+tar x --no-auto-compress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Do not use archive suffix to determine the compression pr...
+tar x -z|--gzip|--gunzip|--ungzip!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through gzip
+tar x -Z|--compress|--uncompress!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through compress
+tar x --zstd!{-a,--auto-compress,-I,--use-compress-program,-j,--bzip2,-J,--xz,--lzip,--lzma,--lzop,--no-auto-compress,-z,--gzip,--gunzip,--ungzip,-Z,--compress,--uncompress,--zstd}:Filter the archive through zstd
+tar x --transform|--xform:Use sed replace EXPRESSION to transform file names
+tar x --transform|--xform=<expression>
+tar x --checkpoint:Display progress messages every Nth record
+tar x --checkpoint=<n>?
+tar x --checkpoint-action:Run ACTION on each checkpoint
+tar x --checkpoint-action=<action>
+tar x --full-time:Print file time to its full resolution
+tar x --utc:Print file modification times in UTC
+tar x -K|--starting-file:Begin at the given member in the archive
+tar x -K|--starting-file=<member>
+tar x --show-omitted-dirs:List each directory that does not match search criteria
+tar x -k|--keep-old-files!{--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Don't replace existing files when extracting
+tar x --keep-newer-files!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Don't replace existing files that are newer than their ar...
+tar x --keep-directory-symlink!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Don't replace existing symlinks to directories when extra...
+tar x --no-overwrite-dir!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Preserve metadata of existing directories
+tar x --one-top-level:Extract all files into DIR
+tar x --one-top-level=<dir>
+tar x --overwrite!{--overwrite-dir,--recursive-unlink,-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Overwrite existing files when extracting
+tar x --overwrite-dir!{-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Overwrite metadata of existing directories when extracting
+tar x --recursive-unlink!{-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Recursively remove all files in the directory prior to ex...
+tar x --skip-old-files!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout,-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Don't replace existing files when extracting, silently sk...
+tar x -U|--unlink-first!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout,-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Remove each file prior to extracting over it
+tar x -O|--to-stdout!{-k,--keep-old-files,--overwrite,--overwrite-dir,--recursive-unlink,--skip-old-files,-U,--unlink-first,-O,--to-stdout,-k,--keep-old-files,--keep-newer-files,--keep-directory-symlink,--no-overwrite-dir,--overwrite,--skip-old-files,-U,--unlink-first,-O,--to-stdout}:Extract files to standard output
+tar x --to-command:Pipe extracted files to COMMAND
+tar x --to-command=<command>
+tar x --delay-directory-restore!{--no-delay-directory-restore}:Delay setting modification times and permissions of extra...
+tar x -m|--touch:Don't extract file modified time
+tar x --no-delay-directory-restore!{--delay-directory-restore}:Cancel the effect of the prior --delay-directory-restore...
+tar x --no-same-owner!{--same-owner}:Extract files as yourself
+tar x --no-same-permissions!{-p,--preserve-permissions,--same-permissions}:Apply the user's umask when extracting permissions from t...
+tar x -p|--preserve-permissions|--same-permissions!{--no-same-permissions}:Extract information about file permissions
+tar x --preserve:Same as both -p and -s
+tar x --same-owner!{--no-same-owner}:Try extracting files with the same ownership as exists in...
+tar x -s|--preserve-order|--same-order:Sort names to extract to match archive
+tar x --strip-components:Strip NUMBER leading components from file names on extrac...
+tar x --strip-components=<number>
+tar x --warning*^:Enable or disable warning messages identified by KEYWORD
+tar x --warning*^=all:Enable all warning messages
+tar x --warning*^=none:Disable all warning messages
+tar x --warning*^=filename-with-nuls:"%s - file name read contains nul character"
+tar x --warning*^=no-filename-with-nuls:No "%s - file name read contains nul character"
+tar x --warning*^=alone-zero-block:"A lone zero block at %s"
+tar x --warning*^=no-alone-zero-block:No "A lone zero block at %s"
+tar x --warning*^=existing-file:"%s - skipping existing file"
+tar x --warning*^=no-existing-file:No "%s - skipping existing file"
+tar x --warning*^=timestamp:"%s - implausibly old time stamp %s", "%s - time stamp %s...
+tar x --warning*^=no-timestamp:No "%s - implausibly old time stamp %s", "%s - time stamp...
+tar x --warning*^=contiguous-cast:"Extracting contiguous files as regular files"
+tar x --warning*^=no-contiguous-cast:No "Extracting contiguous files as regular files"
+tar x --warning*^=symlink-cast:"Attempting extraction of symbolic links as hard links"
+tar x --warning*^=no-symlink-cast:No "Attempting extraction of symbolic links as hard links"
+tar x --warning*^=unknown-cast:"%s - Unknown file type '%c', extracted as normal file"
+tar x --warning*^=no-unknown-cast:No "%s - Unknown file type '%c', extracted as normal file"
+tar x --warning*^=ignore-newer:"Current %s is newer or same age"
+tar x --warning*^=no-ignore-newer:No "Current %s is newer or same age"
+tar x --warning*^=unknown-keyword:"Ignoring unknown extended header keyword '%s'"
+tar x --warning*^=no-unknown-keyword:No "Ignoring unknown extended header keyword '%s'"
+tar x --warning*^=decompress-program:Enables verbose description of failures occurring when tr...
+tar x --warning*^=no-decompress-program:Suppresses verbose description of failures occurring when...
+tar x --warning*^=record-size:"Record size = %lu blocks"
+tar x --warning*^=no-record-size:No "Record size = %lu blocks"
+tar x --warning*^=rename-directory:"%s - Directory has been renamed from %s", "%s - Director...
+tar x --warning*^=no-rename-directory:No "%s - Directory has been renamed from %s", "%s - Direc...
+tar x --warning*^=new-directory:"%s - Directory is new"
+tar x --warning*^=no-new-directory:No "%s - Directory is new"
+tar x --warning*^=xdev:"%s - directory is on a different device - not purging"
+tar x --warning*^=no-xdev:No "%s - directory is on a different device - not purging"
+tar x --warning*^=bad-dumpdir:"Malformed dumpdir - 'X' never used"
+tar x --warning*^=<keyword>
+tar x -o!{--no-same-owner,--same-owner}:Same as --no-same-owner
+tar x <member...>
+tar ?:Display a short option summary and exit
+tar -g|--listed-incremental^!{-G,--incremental}:Handle new GNU-format incremental backups
+tar -g|--listed-incremental^!{-G,--incremental}=<file>:The name of a snapshot file
+tar --hole-detection^:Use METHOD to detect holes in sparse files
+tar --hole-detection^=seek?
+tar --hole-detection^=raw?
+tar --hole-detection^=<method>?
+tar -G|--incremental^!{-g,--listed-incremental}:Handle old GNU-format incremental backups
+tar --sparse-version^:Set version of the sparse format to use
+tar --sparse-version^=0
+tar --sparse-version^=0.1
+tar --sparse-version^=1
+tar --sparse-version^=<major>
+tar -S|--sparse^:Handle sparse files efficiently
+tar --ignore-command-error^!{--no-ignore-command-error}:Ignore subprocess exit codes
+tar --no-ignore-command-error^!{--ignore-command-error}:Treat non-zero exit codes of children as error
+tar --numeric-owner^:Always use numbers for user/group names
+tar --acls^!{--no-acls}:Enable POSIX ACLs support
+tar --no-acls^!{--acls}:Disable POSIX ACLs support
+tar --selinux^!{--no-selinux}:Enable SELinux context support
+tar --no-selinux^!{--selinux}:Disable SELinux context support
+tar --xattrs^!{--no-xattrs}:Enable extended attributes support
+tar --no-xattrs^!{--xattrs,--xattrs-exclude,--xattrs-include}:Disable extended attributes support
+tar --xattrs-exclude^!{--no-xattrs}:Specify the exclude pattern for xattr keys
+tar --xattrs-exclude^!{--no-xattrs}=<pattern>:A POSIX regular expression
+tar --xattrs-include^:Specify the include pattern for xattr keys
+tar --xattrs-include^=<pattern>:A POSIX regular expression
+tar --backup^:Backup before removal
+tar --backup^=<control>?
+tar -C|--directory*^:Change to DIR before performing any operations
+tar -C|--directory*^=<dir>
+tar --newer-mtime^:Work on files whose data changed after the DATE
+tar --newer-mtime^=<date>:If DATE starts with / or . it is taken to be a file name
+tar --no-null^:Disable the effect of the previous --null option
+tar --no-recursion^!{--recursion}:Avoid descending automatically in directories
+tar --no-unquote^!{--unquote}:Do not unquote input file or member names
+tar --no-verbatim-files-from*^:Treat each line read from a file list as if it were suppl...
+tar -null^:Instruct subsequent -T options to read null-terminated na...
+tar --recursion^!{--no-recursion}:Recurse into directories
+tar --suffix^:Backup before removal, override usual suffix
+tar --suffix^=<string>
+tar -T|--files-from*^:Get names to extract or create from FILE
+tar -T|--files-from*^=<file>
+tar --unquote^!{--no-unquote}:Unquote file or member names
+tar --verbatim-files-from*^:Treat each line obtained from a file list as a file name,...
+tar -X|--exclude-from*^:Exclude files matching patterns listed in FILE
+tar -X|--exclude-from*^=<file>
+tar --index-file^:Send verbose output to FILE
+tar --index-file^=<file>
+tar --no-quote-chars^:Disable quoting for characters from STRING
+tar --no-quote-chars^=<string>
+tar --quote-chars^:Additionally quote characters from STRING
+tar --quote-chars^=<string>
+tar --quoting-style^:Set quoting style for file and member names
+tar --quoting-style^=literal
+tar --quoting-style^=shell
+tar --quoting-style^=shell-always
+tar --quoting-style^=c
+tar --quoting-style^=c-maybe
+tar --quoting-style^=escape
+tar --quoting-style^=locale
+tar --quoting-style^=clocale
+tar --quoting-style^=<style>
+tar -R|--block-number^:Show block number within archive with each message
+tar --show-transformed-names|--show-stored-names^:Show file or archive names after transformation by --stri...
+tar --totals^:Print total bytes after processing the archive
+tar --totals^=<signal>?:Print total bytes when this signal is delivered
+tar -v|--verbose*^:Verbosely list files processed
+tar -w|--interactive|--confirmation:Ask for confirmation for every action
+ln -s:Create a symbolic link
+ln -s=<source_file>
+ln -s=<source_file>=<link_name>?
+ln -v:Verbose
+ln -F:If link name already exists replace it
+ln -F=<source_file>
+ln -F=<source_file>=<link_name>?
+ln -h:Don't follow symbolic links
+ln -f:If link name already exists unlink the old one before cre...
+ln -f=<source_file>
+ln -f=<source_file>=<link_name>?
+ln -i:Prompt if proposed link already exists
+ln -i=<source_file>
+ln -i=<source_file>=<link_name>?
+ln -n:Same as -h don't follow symbolic links
+ln <source_file>
+ln <source_file> <link_name>
