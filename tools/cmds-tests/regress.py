@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
-"""cmds 方案回归：仓库词库（cmds.txt + cmds.fig.txt）+ 补充词库，跑在真实 librime 上。"""
+"""cmds 方案回归：仓库词库（cmds.txt + cmds.fig.txt），跑在真实 librime 上。"""
 import os
 import sys
 from harness import REPO, Rime, make_user_dir
 
 KEYS = {"Tab": 0xFF09, "Return": 0xFF0D, "BackSpace": 0xFF08, "space": 0x20}
 
-USER = """# 补充词库
-fd -H:包含隐藏文件（用户覆盖）
-- git bisect start
-mytool run <task>:要跑的任务
-"""
+BASE = open(f"{REPO}/configs/rime/cmds.txt", encoding="utf-8").read()
+# 仓库词库没有可变选项值，用合成声明覆盖这条引擎路径
+EXTRA = "mytool -v:详细\nmytool -F=<expr...>:表达式\n"
 CUSTOM = "patch:\n  schema_list:\n    - schema: rime_ice\n    - schema: cmds\n  menu/page_size: 1000\n"
 
 d = make_user_dir({
-    "cmds.txt": open(f"{REPO}/configs/rime/cmds.txt", encoding="utf-8").read(),
+    "cmds.txt": BASE + EXTRA,
     "cmds.fig.txt": open(f"{REPO}/configs/rime/cmds.fig.txt", encoding="utf-8").read(),
-    "cmds.user.txt": USER,
     "default.custom.yaml": CUSTOM,
 })
 r = Rime(d)
@@ -113,25 +110,13 @@ reset()
 r.type("git zz bar")
 r.key(KEYS["Return"])
 check("L2 回车原样提交", r.commit(), "git zz bar")
-# M 补充词库：覆盖注释、删除路径、新增路径
-check("M1 用户覆盖注释", notes("fd ")["-H"], "包含隐藏文件（用户覆盖）")
-check("M2 用户删除路径", "start" in texts("git bisect "), False)
-check("M3 用户新增路径", texts("mytool "), ["run"])
-check("M4 用户新增提示", hints("mytool run "), ["<task> 要跑的任务"])
-check("M5 用户删除整棵子树", items("git bisect start "), [])
-# N 补充词库改动后下一次按键生效
-with open(os.path.join(d, "cmds.user.txt"), "w", encoding="utf-8") as f:
-    f.write("- fd -H\nmytool walk:散步\n")
+# M 可变值槽：吸收多个 token，遇到选项结束
+check("M1 可变值槽吸收多个 token", items("mytool -F x y "), [("mytool -F x y ", "<expr> 表达式")])
+check("M2 可变值槽遇到选项结束", [items("mytool -F x y -v "), items("mytool -F x -v ")], [[], []])
+# N 词库文件改动后下一次按键生效
+with open(os.path.join(d, "cmds.txt"), "w", encoding="utf-8") as f:
+    f.write(BASE + "mytool walk:散步\n")
 check("N1 即时生效", texts("mytool "), ["walk"])
-check("N2 按别名删除选项", [t in texts("fd ") for t in ("-H", "--hidden")], [False, False])
-with open(os.path.join(d, "cmds.user.txt"), "w", encoding="utf-8") as f:
-    f.write("- fd -H\nfd -H:回来了\n")
-check("N3 删除后重新声明", notes("fd ")["-H"], "回来了")
-# N4 可变值槽：吸收多个 token，遇到选项结束
-with open(os.path.join(d, "cmds.user.txt"), "w", encoding="utf-8") as f:
-    f.write("mytool -v:详细\nmytool -F=<expr...>:表达式\n")
-check("N4 可变值槽吸收多个 token", items("mytool -F x y "), [("mytool -F x y ", "<expr> 表达式")])
-check("N5 可变值槽遇到选项结束", [items("mytool -F x y -v "), items("mytool -F x -v ")], [[], []])
 # O 按键
 reset()
 r.type("git commit -m ")

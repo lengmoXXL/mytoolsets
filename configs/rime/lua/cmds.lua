@@ -1,14 +1,13 @@
 -- 命令补全：词库描述自动机，每行一个 token 路径，可带 :注释 标注路径最后一个 token 的语义。
 -- 选项（以 - 开头的 token）挂在当前节点上，顺序任意；其余 token 按声明顺序进 trie（子命令、位置参数）。
 -- 候选是当前位置可补全的下一个 token；停在参数前时先给一条带注释的参数提示，占位符不进输入、不上屏。
--- Tab 循环补全下一个 token（见 cmds_processor.lua）；补充词库 cmds.user.txt 见 tools/cmds.py。
+-- Tab 循环补全下一个 token（见 cmds_processor.lua）。
 
-local DICT, FIG_DICT, USER_DICT = "cmds.txt", "cmds.fig.txt", "cmds.user.txt"
+local DICT, FIG_DICT = "cmds.txt", "cmds.fig.txt"
 -- 注释优先级：声明把优先级抬到不低于它的文件，注释只在不低于当前优先级时写入
 local FILES = {
     { name = DICT, prio = 2 },
     { name = FIG_DICT, prio = 1 },
-    { name = USER_DICT, prio = 3 },
 }
 
 local function new_node(parent)
@@ -233,23 +232,6 @@ local function walk(tokens)
     return states, used
 end
 
--- 删除行按 token 前缀匹配：别名按任一名字算，选项按名字算（不管带不带值）
-local function covers(del, path)
-    for i, tok in ipairs(del) do
-        if not path[i] then
-            return false
-        end
-        local hit = false
-        for _, name in ipairs(parse_option(path[i])) do
-            hit = hit or name == tok
-        end
-        if not hit then
-            return false
-        end
-    end
-    return true
-end
-
 -- 读入 FILES 里的词库文件；内容变了就重建自动机，返回是否重建
 local function sync()
     local contents, chunks = {}, {}
@@ -267,35 +249,13 @@ local function sync()
     end
     loaded = text
     root = new_node()
-    local declared, order = {}, {}
-    -- 无注释的声明不抹掉已有注释，但会挡住后面更低优先级的注释；删除行去掉该路径及其下所有路径，之后重新声明的排到末尾
     for _, file in ipairs(FILES) do
         for line in contents[file.name]:gmatch("[^\n]+") do
-            local del = line:match("^%- (.+)$")
-            local path, note = line:match("^(.*):([^:]+)$")
-            if del then
-                local tokens = tokenize(del)
-                for i = #order, 1, -1 do
-                    if covers(tokens, tokenize(order[i])) then
-                        declared[order[i]] = nil
-                        table.remove(order, i)
-                    end
-                end
-            elseif not line:match("^#") then
-                path = path or line
-                local cur = declared[path]
-                if not cur then
-                    cur = {}
-                    declared[path] = cur
-                    order[#order + 1] = path
-                end
-                declare(cur, note, file.prio)
+            if not line:match("^#") then
+                local path, note = line:match("^(.*):([^:]+)$")
+                insert(tokenize(path or line), note, file.prio)
             end
         end
-    end
-    for _, path in ipairs(order) do
-        local cur = declared[path]
-        insert(tokenize(path), cur.note, cur.prio)
     end
     return true
 end

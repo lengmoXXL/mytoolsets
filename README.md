@@ -146,11 +146,9 @@ configs/
 │       └── run.py             # skill 回归测试
 └── tools/
     ├── build-perf-to-profile.sh
-    ├── cmds-tests/              # 「命令」方案回归：librime 无 GUI 夹具、引擎与词库回归、tools/cmds.py 沙箱测试
-    │   ├── cmds_sandbox_test.sh
+    ├── cmds-tests/              # 「命令」方案回归：librime 无 GUI 夹具、引擎与词库回归
     │   ├── harness.py
     │   └── regress.py
-    ├── cmds.py                  # 管理「命令」方案补充词库 cmds.user.txt（增删改 + 合法性校验，合并 cmds.txt / cmds.fig.txt）
     ├── common.sh                # install 脚本共享函数（confirm_update / managed block / write-if-changed）
     ├── doc-research-init.sh      # 初始化文献调研项目（raw/tr/dist + 工作流 README）
     ├── fig2cmds.mjs             # 从 @withfig/autocomplete 的 spec 生成 configs/rime/cmds.fig.txt（只取静态部分）
