@@ -124,7 +124,6 @@ configs/
 │   │   ├── squirrel.custom.yaml
 │   │   ├── cmds.schema.yaml
 │   │   ├── cmds.txt               # 「命令」方案词库（模板<TAB>描述）
-│   │   ├── rime.lua
 │   │   └── lua/
 │   │       ├── cmds.lua
 │   │       └── cmds_processor.lua
