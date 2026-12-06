@@ -74,3 +74,306 @@ git switch -c:创建并切换到新分支
 git switch -c <name>:新分支名
 git tag:标签管理
 git tag <name>:新标签名
+fd <pattern>:文件名正则
+fd <pattern> <path>:搜索目录
+fd -t <type>:类型
+fd -t f:普通文件
+fd -t d:目录
+fd -t l:符号链接
+fd -t x:可执行文件
+fd -t e:空文件或空目录
+fd -t f <pattern>:文件名正则
+fd -t d <pattern>:文件名正则
+fd -e <ext>:扩展名
+fd -e <ext> <pattern>:文件名正则
+fd -H:包含隐藏文件
+fd -H <pattern>:文件名正则
+fd -I:不遵守 .gitignore
+fd -I <pattern>:文件名正则
+fd -u:不遵守 .gitignore 并包含隐藏文件
+fd -u <pattern>:文件名正则
+fd -i:忽略大小写
+fd -i <pattern>:文件名正则
+fd -F:把模式当成普通字符串
+fd -F <pattern>:文件名
+fd -g <glob>:用通配符而不是正则
+fd -g <glob> <path>:搜索目录
+fd -L:跟随符号链接
+fd -L <pattern>:文件名正则
+fd -a:输出绝对路径
+fd -a <pattern>:文件名正则
+fd -l:显示详细信息
+fd -l <pattern>:文件名正则
+fd -0:用 NUL 分隔输出
+fd -0 <pattern>:文件名正则
+fd -d <depth>:最大搜索深度
+fd -d <depth> <pattern>:文件名正则
+fd -E <glob>:排除匹配的路径
+fd -E <glob> <pattern>:文件名正则
+fd -S <size>:按大小过滤，如 +1m
+fd -S <size> <pattern>:文件名正则
+fd -x <cmd>:对每个结果执行命令
+fd -X <cmd>:把所有结果一次性传给命令
+fd --changed-within <date>:修改时间在指定范围内，如 1d
+fd --changed-before <date>:修改时间早于指定时间
+fd -V:显示版本
+fd -h:显示帮助
+find <path>:搜索路径
+find <path> -name <name>:文件名
+find <path> -name <name> -type f:普通文件
+find <path> -name <name> -exec <cmd>:要执行的命令
+find <path> -name <name> -exec <cmd> {} \;:对每个结果执行命令
+find <path> -name <name> -exec <cmd> {} +:把所有结果一次性传给命令
+find <path> -name <name> -delete:删除匹配的文件
+find <path> -iname <name>:文件名，忽略大小写
+find <path> -type <type>:类型
+find <path> -type f:普通文件
+find <path> -type d:目录
+find <path> -type l:符号链接
+find <path> -type f -name <name>:文件名
+find <path> -type f -exec <cmd>:要执行的命令
+find <path> -type f -exec <cmd> {} \;:对每个结果执行命令
+find <path> -type f -exec <cmd> {} +:把所有结果一次性传给命令
+find <path> -type f -mtime <days>:修改时间，单位天，如 +7 或 -1
+find <path> -type f -size <size>:大小，如 +10M 或 -1k
+find <path> -type f -print0:用 NUL 分隔输出
+find <path> -maxdepth <depth>:最大搜索深度
+find <path> -maxdepth <depth> -name <name>:文件名
+find <path> -maxdepth <depth> -type f:普通文件
+find <path> -mindepth <depth>:最小搜索深度
+find <path> -mtime <days>:修改时间，单位天，如 +7 或 -1
+find <path> -mmin <minutes>:修改时间，单位分钟
+find <path> -atime <days>:访问时间，单位天
+find <path> -ctime <days>:状态变更时间，单位天
+find <path> -newer <file>:比该文件新
+find <path> -size <size>:大小，如 +10M 或 -1k
+find <path> -empty:空文件或空目录
+find <path> -perm <perm>:权限，如 -u+x 或 644
+find <path> -user <user>:属主
+find <path> -group <group>:属组
+find <path> -path <pattern>:路径匹配
+find <path> -regex <pattern>:路径正则
+find <path> -prune:不进入匹配的目录
+find <path> -print:打印路径
+find <path> -print0:用 NUL 分隔输出
+find <path> -delete:删除匹配的文件
+find <path> -exec <cmd>:要执行的命令
+find <path> -exec <cmd> {} \;:对每个结果执行命令
+find <path> -exec <cmd> {} +:把所有结果一次性传给命令
+find <path> -name <name> -o -name <name>:或者
+find <path> -name <name> -not -name <name>:排除
+grep <pattern>:模式
+grep <pattern> <file>:文件
+grep -i:忽略大小写
+grep -i <pattern>:模式
+grep -i <pattern> <file>:文件
+grep -r:递归搜索目录
+grep -r <pattern>:模式
+grep -r <pattern> <dir>:目录
+grep -rn:递归并显示行号
+grep -rn <pattern>:模式
+grep -rn <pattern> <dir>:目录
+grep -rni:递归、忽略大小写并显示行号
+grep -rni <pattern>:模式
+grep -rni <pattern> <dir>:目录
+grep -n:显示行号
+grep -n <pattern>:模式
+grep -n <pattern> <file>:文件
+grep -v:反向匹配
+grep -v <pattern>:模式
+grep -v <pattern> <file>:文件
+grep -w:全字匹配
+grep -w <pattern>:模式
+grep -w <pattern> <file>:文件
+grep -x:整行匹配
+grep -x <pattern>:模式
+grep -c:统计匹配行数
+grep -c <pattern>:模式
+grep -l:只列出有匹配的文件
+grep -l <pattern>:模式
+grep -L:只列出没有匹配的文件
+grep -L <pattern>:模式
+grep -E:用扩展正则
+grep -E <pattern>:扩展正则
+grep -E <pattern> <file>:文件
+grep -F:把模式当成普通字符串
+grep -F <pattern>:字符串
+grep -F <pattern> <file>:文件
+grep -o:只输出匹配的部分
+grep -o <pattern>:模式
+grep -h:不显示文件名
+grep -h <pattern>:模式
+grep -H:总是显示文件名
+grep -H <pattern>:模式
+grep -q:静默，只用退出码表示有无匹配
+grep -q <pattern>:模式
+grep -s:不显示读取错误
+grep -s <pattern>:模式
+grep -I:跳过二进制文件
+grep -I <pattern>:模式
+grep -e <pattern>:模式
+grep -e <pattern> <file>:文件
+grep -f <file>:从文件读取模式
+grep -f <file> <file>:要搜索的文件
+grep -m <count>:最多匹配多少行
+grep -m <count> <pattern>:模式
+grep -A <count>:显示匹配行之后的若干行
+grep -A <count> <pattern>:模式
+grep -B <count>:显示匹配行之前的若干行
+grep -B <count> <pattern>:模式
+grep -C <count>:显示匹配行前后的若干行
+grep -C <count> <pattern>:模式
+grep --include <glob>:只搜索匹配的路径
+grep --include <glob> -r <pattern>:模式
+grep --include <glob> -r <pattern> <dir>:目录
+grep --exclude <glob>:排除匹配的路径
+grep --exclude <glob> -r <pattern>:模式
+grep --exclude <glob> -r <pattern> <dir>:目录
+grep --exclude-dir <dir>:排除目录
+grep --exclude-dir <dir> -r <pattern>:模式
+grep --exclude-dir <dir> -r <pattern> <dir>:目录
+grep --color:彩色输出
+grep --color <pattern>:模式
+grep --help:显示帮助
+grep --version:显示版本
+rg <pattern>:正则
+rg <pattern> <path>:搜索路径
+rg -i:忽略大小写
+rg -i <pattern>:正则
+rg -S:智能大小写
+rg -S <pattern>:正则
+rg -w:全字匹配
+rg -w <pattern>:正则
+rg -F:把模式当成普通字符串
+rg -F <pattern>:字符串
+rg -v:反向匹配
+rg -v <pattern>:正则
+rg -l:只列出有匹配的文件
+rg -l <pattern>:正则
+rg -c:统计每个文件的匹配数
+rg -c <pattern>:正则
+rg -o:只输出匹配的部分
+rg -o <pattern>:正则
+rg -n:显示行号
+rg -n <pattern>:正则
+rg -N:不显示行号
+rg -N <pattern>:正则
+rg -t <type>:按文件类型过滤，如 py
+rg -t <type> <pattern>:正则
+rg -T <type>:排除文件类型
+rg -T <type> <pattern>:正则
+rg -g <glob>:按通配符过滤路径
+rg -g <glob> <pattern>:正则
+rg -u:不遵守 .gitignore
+rg -u <pattern>:正则
+rg -uu:不遵守 .gitignore 并包含隐藏文件
+rg -uu <pattern>:正则
+rg -uuu:再把二进制文件当文本搜索
+rg -uuu <pattern>:正则
+rg --hidden:包含隐藏文件
+rg --hidden <pattern>:正则
+rg --no-ignore:不遵守 .gitignore
+rg --no-ignore <pattern>:正则
+rg -L:跟随符号链接
+rg -L <pattern>:正则
+rg -m <count>:每个文件最多匹配多少行
+rg -m <count> <pattern>:正则
+rg -A <count>:显示匹配行之后的若干行
+rg -A <count> <pattern>:正则
+rg -B <count>:显示匹配行之前的若干行
+rg -B <count> <pattern>:正则
+rg -C <count>:显示匹配行前后的若干行
+rg -C <count> <pattern>:正则
+rg -r <replacement>:替换匹配内容
+rg -r <replacement> <pattern>:正则
+rg -e <pattern>:正则
+rg -f <file>:从文件读取模式
+rg --files:列出会被搜索的文件
+rg --files <path>:搜索路径
+rg -a:把二进制文件当文本处理
+rg -a <pattern>:正则
+rg --json:以 JSON 输出
+rg --json <pattern>:正则
+rg -q:静默，只用退出码表示有无匹配
+rg -q <pattern>:正则
+rg --stats:显示统计信息
+rg --stats <pattern>:正则
+rg -V:显示版本
+rg -h:显示帮助
+tcpdump -i <iface>:网卡名
+tcpdump -nn:不解析主机名和端口
+tcpdump -n:不解析主机名
+tcpdump -D:列出可用网卡
+tcpdump -L:列出网卡支持的链路层类型
+tcpdump -w <file>:保存到 pcap 文件
+tcpdump -r <file>:读取 pcap 文件
+tcpdump -c <count>:抓够多少个包后停止
+tcpdump -A:以 ASCII 打印内容
+tcpdump -X:同时打印十六进制和 ASCII
+tcpdump -s <snaplen>:每个包最多抓多少字节
+tcpdump -s 0:抓完整包
+tcpdump -v:显示详细信息
+tcpdump -vv:显示更详细的信息
+tcpdump -vvv:显示最详细的信息
+tcpdump -p:不进入混杂模式
+tcpdump -U:包一抓到就写盘
+tcpdump -l:按行缓冲输出
+tcpdump -e:打印链路层头
+tcpdump -q:精简输出
+tcpdump -t:不打印时间戳
+tcpdump -tttt:打印完整日期时间
+tcpdump -F <file>:从文件读取过滤表达式
+tcpdump -G <seconds>:每隔多少秒切一个文件
+tcpdump -C <size>:文件到多少 MB 后切分
+tcpdump -Z <user>:抓包后切换到该用户
+tcpdump -K:不校验校验和
+tcpdump --version:显示版本
+tcpdump --help:显示帮助
+tcpdump host <host>:主机名或 IP
+tcpdump port <port>:端口
+tcpdump portrange <range>:端口范围，如 8000-9000
+tcpdump net <net>:网段，如 192.168.1.0/24
+tcpdump tcp:TCP 包
+tcpdump udp:UDP 包
+tcpdump icmp:ICMP 包
+tcpdump arp:ARP 包
+tcpdump ip:IPv4 包
+tcpdump ip6:IPv6 包
+tcpdump vlan:VLAN 包
+tcpdump proto <proto>:协议
+tcpdump src host <host>:源主机
+tcpdump dst host <host>:目的主机
+tcpdump src port <port>:源端口
+tcpdump dst port <port>:目的端口
+tcpdump ether host <mac>:MAC 地址
+tcpdump gateway <host>:网关
+tcpdump broadcast:广播包
+tcpdump multicast:组播包
+tcpdump less <n>:长度小于多少字节
+tcpdump greater <n>:长度大于多少字节
+tcpdump not port <port>:排除该端口
+tcpdump host <host> and port <port>:再叠加端口条件
+tcpdump port <port> and host <host>:再叠加主机条件
+tcpdump -i <iface> -nn:不解析主机名和端口
+tcpdump -i <iface> -nn port <port>:端口
+tcpdump -i <iface> -nn host <host>:主机名或 IP
+tcpdump -i <iface> -nn tcp:TCP 包
+tcpdump -i <iface> -nn udp:UDP 包
+tcpdump -i <iface> -nn icmp:ICMP 包
+tcpdump -i <iface> -nn arp:ARP 包
+tcpdump -i <iface> -nn src host <host>:源主机
+tcpdump -i <iface> -nn dst host <host>:目的主机
+tcpdump -i <iface> -nn src port <port>:源端口
+tcpdump -i <iface> -nn dst port <port>:目的端口
+tcpdump -i <iface> -nn port <port> and host <host>:再叠加主机条件
+tcpdump -i <iface> -nn host <host> and port <port>:再叠加端口条件
+tcpdump -i <iface> -nn -A:以 ASCII 打印内容
+tcpdump -i <iface> -nn -A port <port>:端口
+tcpdump -i <iface> -nn -vvv:显示最详细的信息
+tcpdump -i <iface> -nn -vvv port <port>:端口
+tcpdump -i <iface> -nn -w <file>:保存到 pcap 文件
+tcpdump -i <iface> -nn -w <file> port <port>:端口
+tcpdump -i <iface> -nn -c <count>:抓够多少个包后停止
+tcpdump -i <iface> -nn -c <count> port <port>:端口
+tcpdump -i <iface> -nn -s 0:抓完整包
+tcpdump -i <iface> -nn -s 0 -w <file>:保存到 pcap 文件
