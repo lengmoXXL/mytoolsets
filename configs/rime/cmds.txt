@@ -253,4 +253,6 @@ tcpdump less <n>:长度小于多少字节
 tcpdump greater <n>:长度大于多少字节
 tcpdump not port <port>:排除该端口
 tcpdump host <host> and port <port>:再叠加端口条件
+tcpdump host <host> or port <port>:或者端口条件
 tcpdump port <port> and host <host>:再叠加主机条件
+tcpdump port <port> or host <host>:或者主机条件
