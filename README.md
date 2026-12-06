@@ -37,7 +37,7 @@ configs/
 │   ├── pnpm.sh                # pnpm（npm 固定版本）
 │   ├── prd.sh
 │   ├── ripgrep.sh
-│   ├── rime.sh                # 鼠须管 Squirrel（固定版本 pkg）+ 雾凇拼音 rime-ice（nightly full.zip，sha256 校验）+ 极简配置（命令候选 lua）
+│   ├── rime.sh                # 鼠须管 Squirrel（固定版本 pkg）+ 雾凇拼音 rime-ice（nightly full.zip，sha256 校验）+ 极简配置（命令词库 + Tab 补全 lua）
 │   ├── starship.sh             # Starship 提示符 + pure 预设配置；接管 shell 托管块，检测到 Oh My Zsh / Oh My Bash 先卸载
 │   ├── style-check.sh
 │   ├── tldr.sh
@@ -123,9 +123,11 @@ configs/
 │   │   ├── default.custom.yaml
 │   │   ├── squirrel.custom.yaml
 │   │   ├── cmds.schema.yaml
+│   │   ├── cmds.txt               # 「命令」方案词库（模板<TAB>描述）
 │   │   ├── rime.lua
 │   │   └── lua/
-│   │       └── cmds.lua
+│   │       ├── cmds.lua
+│   │       └── cmds_processor.lua
 │   ├── starship/
 │   │   └── starship.toml
 │   ├── tmux/
@@ -144,6 +146,7 @@ configs/
 │       └── run.py             # skill 回归测试
 └── tools/
     ├── build-perf-to-profile.sh
+    ├── cmds.py                  # 管理「命令」方案补充词库 cmds.user.txt（增删改 + 合法性校验）
     ├── common.sh                # install 脚本共享函数（confirm_update / managed block / write-if-changed）
     ├── doc-research-init.sh      # 初始化文献调研项目（raw/tr/dist + 工作流 README）
     ├── git-prune-merged.sh

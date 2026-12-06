@@ -1,63 +1,172 @@
--- 命令候选：静态参数释义表 + zsh 历史常用组合。
--- 打命令名（如 tcpdump）出参数候选，comment 显示解释；回车上屏原文。
+-- 命令补全：词库（模板<TAB>描述）编译成 trie，候选是当前节点下的整条命令预览。
+-- Tab 循环补全下一个字面量 token（见 cmds_processor.lua）；占位符 <name> 只在候选里提示，不进输入。
+-- 补充词库 cmds.user.txt 覆盖或删除基础词条（见 tools/cmds.py）。
 
-local static = {
-  tcpdump = {
-    { "-tttt", "绝对时间戳：年-月-日 时:分:秒.微秒" },
-    { "-n", "不解析主机名；-nn 连端口也不解析" },
-    { "-i en0", "指定网卡；any 抓所有接口" },
-    { "-w out.pcap", "写入 pcap 文件，Wireshark 可打开" },
-    { "-c 100", "抓满 100 个包后退出" },
-  },
-  git = {
-    { "log --oneline --graph", "单行图形化历史" },
-    { "diff --staged", "看已暂存的改动" },
-    { "status --short", "精简状态" },
-  },
-  curl = {
-    { "-fsSL", "失败静默、跟随重定向、显示错误" },
-    { "-o out.bin", "保存到文件" },
-    { "-w '%{http_code}'", "末尾输出状态码" },
-  },
-}
+local DICT, USER_DICT = "cmds.txt", "cmds.user.txt"
 
-local cache = {}
+local function new_node()
+    return { lit = {}, order = {}, ph = nil, tpls = {} }
+end
 
--- 统计历史里该命令最常用的参数组合；首次查询读全文件，结果按命令缓存
-local function history_combos(cmd)
-  local f = io.open((os.getenv("HOME") or "") .. "/.zsh_history", "rb")
-  if not f then return {} end
-  local counts = {}
-  for line in f:lines() do
-    local body = line:match("^: %d+:%d+;(.*)$") or line
-    if body:match("^" .. cmd .. "%s") then
-      local args = body:sub(#cmd + 2):gsub("%s+$", "")
-      if args ~= "" then counts[args] = (counts[args] or 0) + 1 end
+local root, loaded = new_node(), ""
+
+local function insert(tokens, desc)
+    local n = root
+    for i, tok in ipairs(tokens) do
+        local name = tok:match("^<([^<>]+)>$")
+        local child
+        if name then
+            if not n.ph then
+                n.ph = { name = name, node = new_node() }
+            end
+            child = n.ph.node
+        else
+            child = n.lit[tok]
+            if not child then
+                child = new_node()
+                n.lit[tok] = child
+                n.order[#n.order + 1] = tok
+            end
+        end
+        n = child
+        local rest = {}
+        for j = i + 1, #tokens do
+            rest[#rest + 1] = tokens[j]
+        end
+        n.tpls[#n.tpls + 1] = { rest = rest, desc = desc }
     end
-  end
-  f:close()
-  local ranked = {}
-  for args, n in pairs(counts) do ranked[#ranked + 1] = { args, n } end
-  table.sort(ranked, function(a, b) return a[2] > b[2] end)
-  local out = {}
-  for i = 1, math.min(5, #ranked) do
-    out[i] = { ranked[i][1], "历史用过 " .. ranked[i][2] .. " 次" }
-  end
-  return out
 end
 
-local function entries(cmd)
-  if cache[cmd] then return cache[cmd] end
-  local out = {}
-  for _, e in ipairs(static[cmd] or {}) do out[#out + 1] = e end
-  for _, e in ipairs(history_combos(cmd)) do out[#out + 1] = e end
-  cache[cmd] = out
-  return out
+-- 读入两个词库文件；内容变了就重建 trie，返回是否重建
+local function sync()
+    local content = {}
+    for _, name in ipairs({ DICT, USER_DICT }) do
+        local f = io.open(rime_api:get_user_data_dir() .. "/" .. name, "r")
+        if f then
+            content[#content + 1] = f:read("a")
+            f:close()
+        end
+    end
+    local text = table.concat(content, "\n")
+    if text == loaded then
+        return false
+    end
+    loaded = text
+    root = new_node()
+    local entries = {}
+    local function find(tpl)
+        for i, e in ipairs(entries) do
+            if e.tpl == tpl then
+                return i
+            end
+        end
+    end
+    for line in text:gmatch("[^\n]+") do
+        local tpl, desc = line:match("^([^\t]+)\t(.+)$")
+        local del = line:match("^%- (.+)$")
+        if tpl then
+            entries[find(tpl) or #entries + 1] = { tpl = tpl, desc = desc }
+        elseif del then
+            local i = find(del)
+            if i then
+                table.remove(entries, i)
+            end
+        end
+    end
+    for _, e in ipairs(entries) do
+        local tokens = {}
+        for tok in e.tpl:gmatch("%S+") do
+            tokens[#tokens + 1] = tok
+        end
+        insert(tokens, e.desc)
+    end
+    return true
 end
 
-return function(input, seg, env)
-  if not input:match("^[%w_-]+$") then return end
-  for _, e in ipairs(entries(input)) do
-    yield(Candidate("cmd", seg.start, seg._end, e[1], e[2]))
-  end
+-- 切成完整 token 和末尾残词；有尾随空格时残词为空
+local function split(input)
+    local done = {}
+    for tok in input:gmatch("%S+") do
+        done[#done + 1] = tok
+    end
+    local partial = ""
+    if input ~= "" and not input:match("%s$") then
+        partial = table.remove(done) or ""
+    end
+    return done, partial
 end
+
+-- 完整 token 走 trie：字面量要相等，否则由占位符吃掉；走不通返回空表
+local function walk(tokens)
+    local cur = { root }
+    for _, tok in ipairs(tokens) do
+        local nxt = {}
+        for _, n in ipairs(cur) do
+            local child = n.lit[tok] or (n.ph and n.ph.node)
+            if child then
+                nxt[#nxt + 1] = child
+            end
+        end
+        if #nxt == 0 then
+            return {}
+        end
+        cur = nxt
+    end
+    return cur
+end
+
+-- 输入 -> 当前节点集合、残词和已完成 token 的文本
+local function locate(input)
+    local done, partial = split(input)
+    return walk(done), partial, table.concat(done, " ")
+end
+
+-- 当前节点下以 prefix 开头的字面量 token，按词库顺序
+local function completions(nodes, prefix)
+    local seen, list = {}, {}
+    for _, n in ipairs(nodes) do
+        for _, tok in ipairs(n.order) do
+            if not seen[tok] and tok:sub(1, #prefix) == prefix then
+                seen[tok] = true
+                list[#list + 1] = { token = tok, tpls = n.lit[tok].tpls }
+            end
+        end
+    end
+    return list
+end
+
+local function preview(base, token, rest)
+    local parts = {}
+    if base ~= "" then
+        parts[#parts + 1] = base
+    end
+    parts[#parts + 1] = token
+    for _, tok in ipairs(rest) do
+        parts[#parts + 1] = tok
+    end
+    return table.concat(parts, " ")
+end
+
+local function translate(input, seg)
+    sync()
+    local nodes, partial, base = locate(input)
+    for _, c in ipairs(completions(nodes, partial)) do
+        for _, tpl in ipairs(c.tpls) do
+            yield(Candidate("cmd", seg.start, seg._end, preview(base, c.token, tpl.rest), tpl.desc))
+        end
+    end
+    for _, n in ipairs(nodes) do
+        if n.ph then
+            for _, tpl in ipairs(n.ph.node.tpls) do
+                yield(Candidate("cmd", seg.start, seg._end, preview(base, "<" .. n.ph.name .. ">", tpl.rest), tpl.desc))
+            end
+        end
+    end
+end
+
+return {
+    sync = sync,
+    locate = locate,
+    completions = completions,
+    func = translate,
+}
