@@ -180,13 +180,18 @@ local function step(s, tok, used, add)
             return true
         end
     end
+    -- 可变占位符吸收所有未声明为选项的 token；它下面的字面量是可重复的关键字，命中后仍停在原地
+    if s.n.variadic then
+        add(s.n, nil, s.noopt)
+        return true
+    end
     local child = s.n.lit[tok] or s.n.ph
     if child then
         add(child, nil, s.noopt)
-        return true
-    end
-    if s.n.variadic then
-        add(s.n, nil, s.noopt)
+        -- 命中字面量时也保留可变占位符分支，让表达式里的原语和运算符可以重复
+        if s.n.ph and s.n.ph.variadic then
+            add(s.n.ph, nil, s.noopt)
+        end
         return true
     end
     return false
@@ -207,10 +212,11 @@ local function walk(tokens)
         end
         for _, s in ipairs(states) do
             local v = s.v
-            if v and not (v.optional and tok:sub(1, 1) == "-") then
-                local child = v.lit[tok] or v.ph
+            -- 等值：可省略的值或可变值遇到 - 开头的 token 就结束；可变值槽吸收其余 token 并继续等下一个值
+            if v and not (tok:sub(1, 1) == "-" and (v.optional or v.variadic)) then
+                local child = v.variadic and v or v.lit[tok] or v.ph
                 if child then
-                    add(s.n, has_slots(child) and child or nil, s.noopt)
+                    add(s.n, (child.variadic or has_slots(child)) and child or nil, s.noopt)
                 elseif not step(s, tok, used, add) then
                     -- 选项的值不在词库里：按自由文本吃掉
                     add(s.n, nil, s.noopt)
@@ -385,7 +391,7 @@ local function placeholders(states)
     end
     for _, s in ipairs(states) do
         if s.v then
-            push(s.v.ph)
+            push(s.v.variadic and s.v or s.v.ph)
             if s.v.optional then
                 push(s.n.ph)
             end

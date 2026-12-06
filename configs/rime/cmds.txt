@@ -1,6 +1,8 @@
 # 命令词库：每行一个 token 路径，:注释 标注最后一个 token；选项（- 开头）挂在所在节点上，顺序任意，其余 token 按声明顺序。
-# 语法：a|b 别名；<name> 占位符，<name...> 可重复；选项值写作 -o=<v>，可省略写 -o=<v>?，多值用 = 相连；
-#       选项名后加 * 可重复，^ 传给子命令，!{a,b} 与这些选项互斥。
+# 语法：a|b 别名；<name> 占位符；<name...> 可重复出现，其下的字面量是关键字候选：
+#       作位置参数时吸收所有未声明为选项的 token，作选项值时吸收到下一个 - 开头的 token；
+#       节点同时有字面量和 <name...> 时，命中字面量也保留 <name...> 分支。
+#       选项值写作 -o=<v>，可省略写 -o=<v>?，多值用 = 相连；选项名后加 * 可重复，^ 传给子命令，!{a,b} 与这些选项互斥。
 # 注释优先级：cmds.user.txt > cmds.txt > cmds.fig.txt；补充词库见 tools/cmds.py。
 git add <path>:要暂存的文件或目录
 git add -A:暂存所有改动，含新增和删除
@@ -252,7 +254,5 @@ tcpdump multicast:组播包
 tcpdump less <n>:长度小于多少字节
 tcpdump greater <n>:长度大于多少字节
 tcpdump not port <port>:排除该端口
-tcpdump host <host> and port <port>:再叠加端口条件
-tcpdump host <host> or port <port>:或者端口条件
-tcpdump port <port> and host <host>:再叠加主机条件
-tcpdump port <port> or host <host>:或者主机条件
+tcpdump <expr...>:过滤表达式
+tcpdump <expr...> and|or|not|host|port|portrange|net|proto|src|dst|ether|gateway|less|greater|tcp|udp|icmp|arp|ip|ip6|vlan|broadcast|multicast:原语或运算符
