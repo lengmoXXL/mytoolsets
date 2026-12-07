@@ -112,8 +112,10 @@ export default {
       const at = await ctx.request('editor', 'cursor') as { machine: Machine; path: string; line: number } | undefined;
       if (!at) return ctx.notify('编辑器里没有打开的文件');
       try {
-        const text = await ctx.request('editor', 'read', { machine: at.machine, path: at.path }) as string;
-        const lines = text.split('\n');
+        // editor 的 read 返回 { text }，图片、超大文件、缺失文件没有 text
+        const result = await ctx.request('editor', 'read', { machine: at.machine, path: at.path }) as { text?: string; reason?: string; notText?: string };
+        if (result.text === undefined) return ctx.notify(result.reason ?? result.notText ?? '读不到这个文件');
+        const lines = result.text.split('\n');
         const parse = (s: string) => {
           const t = /^\s*>\s*(.*?)\s*$/.exec(s)?.[1];
           if (!t) return undefined;
