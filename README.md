@@ -161,6 +161,7 @@ configs/
     ├── prd/                     # 本机文件 HTTP 预览工具
     │   ├── src/preview_server.ts
     │   └── ...
+    ├── rime_userdict.py         # 管理 Rime 用户词典（rime_ice.userdb）：列出、导出、增删与词频；操作时自动退出并重启 Squirrel
     ├── secrets.sh               # 同步 provider API keys
     ├── style-check.sh
     └── tcc-reset.sh             # 清除 App 的 TCC 授权记录并引导重加（adhoc 签名重建后 csreq 失配时用）
