@@ -77,8 +77,16 @@ def write(dict_name: str, word: str, code: str, count: int) -> None:
 
 
 def command_list(args: argparse.Namespace) -> int:
+    matched = [row for row in entries(export_text(args.dict)) if args.keyword is None or args.keyword in row[0] or args.keyword in row[1]]
+    stop = args.offset + args.limit if args.limit else None
+    for word, code, count in matched[args.offset : stop]:
+        print(f"{word}\t{code}\t{count}")
+    return 0
+
+
+def command_query(args: argparse.Namespace) -> int:
     for word, code, count in entries(export_text(args.dict)):
-        if args.keyword is None or args.keyword in word or args.keyword in code:
+        if code == args.code:
             print(f"{word}\t{code}\t{count}")
     return 0
 
@@ -112,14 +120,21 @@ def command_remove(args: argparse.Namespace) -> int:
 def positive_int(text: str) -> int:
     value = int(text)
     if value < 1:
-        raise argparse.ArgumentTypeError("次数必须是不小于 1 的整数")
+        raise argparse.ArgumentTypeError("必须是不小于 1 的整数")
+    return value
+
+
+def offset_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("offset 不能是负数")
     return value
 
 
 def validate(args: argparse.Namespace) -> str | None:
-    if args.cmd not in ("add", "remove"):
+    if args.cmd not in ("add", "remove", "query"):
         return None
-    if not args.word or "\t" in args.word or "\n" in args.word:
+    if args.cmd != "query" and (not args.word or "\t" in args.word or "\n" in args.word):
         return "词条不能为空，也不能含 Tab 或换行"
     if not CODE.fullmatch(args.code):
         return f"非法拼音: {args.code!r}（只能是小写字母，音节之间用空格分隔）"
@@ -127,12 +142,17 @@ def validate(args: argparse.Namespace) -> str | None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="管理 Rime 用户词典：列出、导出、新增或抬高词频、删除；操作时自动退出并重启 Squirrel")
+    parser = argparse.ArgumentParser(description="管理 Rime 用户词典：列出、按拼音查询、导出、新增或抬高词频、删除；操作时自动退出并重启 Squirrel")
     parser.add_argument("--dict", default=DEFAULT_DICT, help="用户词典名，缺省 rime_ice")
     sub = parser.add_subparsers(dest="cmd", required=True)
     lst = sub.add_parser("list", help="列出词条：词、拼音、上屏次数")
     lst.add_argument("keyword", nargs="?", help="只列出词或拼音里含这个关键词的词条")
+    lst.add_argument("--limit", type=positive_int, help="最多显示几条")
+    lst.add_argument("--offset", type=offset_int, default=0, help="跳过前几条")
     lst.set_defaults(func=command_list)
+    qry = sub.add_parser("query", help="列出该拼音下的全部词条")
+    qry.add_argument("code", help="拼音，音节之间用空格分隔")
+    qry.set_defaults(func=command_query)
     exp = sub.add_parser("export", help="导出成文本（词<Tab>拼音<Tab>次数），缺省写到标准输出")
     exp.add_argument("file", nargs="?", help="导出文件")
     exp.set_defaults(func=command_export)
