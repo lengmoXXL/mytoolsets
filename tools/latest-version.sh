@@ -15,7 +15,8 @@ Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
                   lua-lsp clice starpls typos-lsp(typos) rust sarasa aurulent droid zmux
   GitHub asset    rime-ice
-  npm             pi-agent(pi) pnpm playwright typescript-lsp bash-lsp pyright
+  npm             pi-agent(pi) pnpm opencode(opencode2) playwright typescript-lsp
+                  bash-lsp pyright
   PyPI            tldr
   crates.io       tree-sitter
   其他            go gopls node zig
@@ -49,6 +50,7 @@ entry() {
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
+        opencode | opencode2) echo "npm @opencode/cli" ;;
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
         pyright) echo "npm pyright" ;;
@@ -68,7 +70,7 @@ entry() {
 }
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
-typos-lsp rust pi-agent pnpm playwright typescript-lsp bash-lsp pyright tldr tree-sitter
+typos-lsp rust pi-agent pnpm opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
 go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice"
 
 latest() {

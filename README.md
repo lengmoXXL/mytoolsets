@@ -28,6 +28,8 @@ configs/
 │   ├── link.sh
 │   ├── nvim.sh                # Neovim + 配置（configs/nvim）
 │   ├── nvim-ft.sh
+│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）
+│   ├── opencode2-auth.py      # OpenCode 凭据导入（sync: skip，手动执行；密钥从 .secrets 解析）
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
 │   ├── pi.sh                  # Pi CLI（npm 固定版本）+ 配置、自研 extensions 与 refine skill
@@ -99,6 +101,8 @@ configs/
 │   │       │   └── ...
 │   │       └── themes/
 │   │           └── ...
+│   ├── opencode2/
+│   │   └── auth.json          # 凭据模板：integrationID → ${provider}（.secrets/ai-providers.json）
 │   ├── pi/
 │   │   ├── auth.json
 │   │   ├── settings.json
