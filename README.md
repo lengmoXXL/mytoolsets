@@ -28,7 +28,7 @@ configs/
 │   ├── link.sh
 │   ├── nvim.sh                # Neovim + 配置（configs/nvim）
 │   ├── nvim-ft.sh
-│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）
+│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题（configs/opencode2/themes → ~/.config/opencode/themes）
 │   ├── opencode2-auth.py      # OpenCode 凭据导入（sync: skip，手动执行；密钥从 .secrets 解析）
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
@@ -102,7 +102,9 @@ configs/
 │   │       └── themes/
 │   │           └── ...
 │   ├── opencode2/
-│   │   └── auth.json          # 凭据模板：integrationID → ${provider}（.secrets/ai-providers.json）
+│   │   ├── auth.json          # 凭据模板：integrationID → ${provider}（.secrets/ai-providers.json）
+│   │   └── themes/
+│   │       └── wangcai.json   # 匹配旺财 app 配色（暗色 WangCai / 浅色 GitHub 令牌）
 │   ├── pi/
 │   │   ├── auth.json
 │   │   ├── settings.json

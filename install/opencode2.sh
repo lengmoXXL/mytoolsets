@@ -1,10 +1,11 @@
 #!/bin/bash
-# 安装/更新 OpenCode v2 到 ~/.local
+# 安装/更新 OpenCode v2 到 ~/.local，并同步 configs/opencode2/themes 下的主题
 # 固定版本写在 OPENCODE_VERSION；升级前用 tools/latest-version.sh opencode 查上游
 # 不加 --ignore-scripts：包里的 postinstall 才把平台原生二进制放到 bin，跳过会得到不可用的占位文件
 
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../tools" && pwd)/common.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 BIN_DIR="${HOME}/.local/bin"
 NPM_PREFIX="${HOME}/.local"
@@ -13,6 +14,8 @@ OPENCODE_VERSION="2.4.5"
 OPENCODE_BIN="${BIN_DIR}/opencode2"
 MIN_NODE_MAJOR="20"
 NPM_REGISTRY=""
+THEMES_SRC="${SCRIPT_DIR}/../configs/opencode2/themes"
+THEMES_DEST="${HOME}/.config/opencode/themes"
 
 usage() {
     cat << EOF
@@ -20,13 +23,14 @@ usage() {
 
 选项:
   --registry URL  使用指定 npm registry
-  --remove        卸载 OpenCode
+  --remove        卸载 OpenCode（含同步的主题）
   --update        更新已安装的工具（未安装则跳过）
 
 环境变量:
   CN=1     使用 npmmirror npm registry
 
 凭据另外由 install/opencode2-auth.py 从 .secrets 导入（sync: skip，手动执行）。
+主题只同步文件，选中哪个主题由 ~/.config/opencode/cli.json 的 theme.name 决定（/themes 可切换）。
 EOF
 }
 
@@ -69,6 +73,13 @@ if [[ "$REMOVE" == "1" ]]; then
         remove_file "${BIN_DIR}/opencode"
         remove_dir "$NPM_PREFIX/lib/node_modules/@opencode/cli"
     fi
+    # 只删本仓库同步过去的主题，用户自己放进 themes/ 的不动
+    if [[ -d "$THEMES_SRC" ]]; then
+        for theme_src in "$THEMES_SRC"/*.json; do
+            [[ -f "$theme_src" ]] || continue
+            remove_file "${THEMES_DEST}/$(basename "$theme_src")"
+        done
+    fi
     exit 0
 fi
 
@@ -99,6 +110,17 @@ fi
 if [[ "$UPDATE" == "1" && ! -x "$OPENCODE_BIN" ]]; then
     echo "未安装，跳过: opencode2"
     exit 0
+fi
+
+# 主题整文件托管：只写仓库里有的主题，不动用户自己放进 themes/ 的其它文件。
+# 放在版本早退之前，版本没变时 --update 也能把主题同步过去。
+if [[ -d "$THEMES_SRC" ]]; then
+    for theme_src in "$THEMES_SRC"/*.json; do
+        [[ -f "$theme_src" ]] || continue
+        theme_tmp="$(mktemp)"
+        cp "$theme_src" "$theme_tmp"
+        write_file_if_changed "${THEMES_DEST}/$(basename "$theme_src")" "$theme_tmp"
+    done
 fi
 
 if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then
