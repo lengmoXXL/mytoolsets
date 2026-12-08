@@ -1,5 +1,5 @@
 #!/bin/bash
-# 安装/更新 OpenCode v2 到 ~/.local，并同步 configs/opencode2/themes 下的主题
+# 安装/更新 OpenCode v2 到 ~/.local，并同步 configs/opencode2 下的主题、refine skill 与 refine-checker 子代理
 # 固定版本写在 OPENCODE_VERSION；升级前用 tools/latest-version.sh opencode 查上游
 # 不加 --ignore-scripts：包里的 postinstall 才把平台原生二进制放到 bin，跳过会得到不可用的占位文件
 
@@ -14,8 +14,13 @@ OPENCODE_VERSION="2.4.5"
 OPENCODE_BIN="${BIN_DIR}/opencode2"
 MIN_NODE_MAJOR="20"
 NPM_REGISTRY=""
+CONFIG_DIR="${HOME}/.config/opencode"
 THEMES_SRC="${SCRIPT_DIR}/../configs/opencode2/themes"
-THEMES_DEST="${HOME}/.config/opencode/themes"
+THEMES_DEST="${CONFIG_DIR}/themes"
+AGENTS_SRC="${SCRIPT_DIR}/../configs/opencode2/agents"
+AGENTS_DEST="${CONFIG_DIR}/agents"
+SKILL_SRC="${SCRIPT_DIR}/../configs/opencode2/skills/refine"
+SKILL_DEST="${CONFIG_DIR}/skills/refine"
 
 usage() {
     cat << EOF
@@ -23,7 +28,7 @@ usage() {
 
 选项:
   --registry URL  使用指定 npm registry
-  --remove        卸载 OpenCode（含同步的主题）
+  --remove        卸载 OpenCode（含同步的主题、refine skill 与子代理）
   --update        更新已安装的工具（未安装则跳过）
 
 环境变量:
@@ -64,6 +69,26 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+# 整文件托管 <src_dir> <dest_dir> <glob>: 只写仓库里有的文件，不动目标目录里的其它文件
+sync_files() {
+    local src_dir="$1" dest_dir="$2" glob="$3" src tmp
+    for src in "$src_dir"/$glob; do
+        [[ -f "$src" ]] || continue
+        tmp="$(mktemp)"
+        cp "$src" "$tmp"
+        write_file_if_changed "${dest_dir}/$(basename "$src")" "$tmp"
+    done
+}
+
+# 只删仓库同步过去的文件 <src_dir> <dest_dir> <glob>
+remove_files() {
+    local src_dir="$1" dest_dir="$2" glob="$3" src
+    for src in "$src_dir"/$glob; do
+        [[ -f "$src" ]] || continue
+        remove_file "${dest_dir}/$(basename "$src")"
+    done
+}
+
 if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "OpenCode" || exit 0
     if command -v npm &>/dev/null; then
@@ -73,13 +98,9 @@ if [[ "$REMOVE" == "1" ]]; then
         remove_file "${BIN_DIR}/opencode"
         remove_dir "$NPM_PREFIX/lib/node_modules/@opencode/cli"
     fi
-    # 只删本仓库同步过去的主题，用户自己放进 themes/ 的不动
-    if [[ -d "$THEMES_SRC" ]]; then
-        for theme_src in "$THEMES_SRC"/*.json; do
-            [[ -f "$theme_src" ]] || continue
-            remove_file "${THEMES_DEST}/$(basename "$theme_src")"
-        done
-    fi
+    remove_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
+    remove_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
+    remove_dir "$SKILL_DEST"
     exit 0
 fi
 
@@ -112,15 +133,27 @@ if [[ "$UPDATE" == "1" && ! -x "$OPENCODE_BIN" ]]; then
     exit 0
 fi
 
-# 主题整文件托管：只写仓库里有的主题，不动用户自己放进 themes/ 的其它文件。
-# 放在版本早退之前，版本没变时 --update 也能把主题同步过去。
-if [[ -d "$THEMES_SRC" ]]; then
-    for theme_src in "$THEMES_SRC"/*.json; do
-        [[ -f "$theme_src" ]] || continue
-        theme_tmp="$(mktemp)"
-        cp "$theme_src" "$theme_tmp"
-        write_file_if_changed "${THEMES_DEST}/$(basename "$theme_src")" "$theme_tmp"
-    done
+# 放在版本早退之前，版本没变时 --update 也能把配置同步过去
+sync_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
+sync_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
+
+# refine skill 整目录托管（目录里只有本仓库的文件，--delete 不会碰到别处）
+if [[ -d "$SKILL_SRC" ]]; then
+    if ! command -v rsync &>/dev/null; then
+        echo "错误: 缺少依赖 rsync" >&2
+        exit 1
+    fi
+    skill_changes="$(rsync -nai --delete "$SKILL_SRC/" "$SKILL_DEST/" 2>/dev/null)"
+    if [[ -z "$skill_changes" ]]; then
+        echo "$SKILL_DEST 未变化"
+    else
+        echo "$skill_changes"
+        if [[ "$UPDATE" != "1" ]] || confirm_update "opencode refine skill"; then
+            mkdir -p "$SKILL_DEST"
+            rsync -ai --delete "$SKILL_SRC/" "$SKILL_DEST/"
+            echo "$SKILL_DEST 已更新"
+        fi
+    fi
 fi
 
 if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then

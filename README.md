@@ -28,7 +28,7 @@ configs/
 │   ├── link.sh
 │   ├── nvim.sh                # Neovim + 配置（configs/nvim）
 │   ├── nvim-ft.sh
-│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题（configs/opencode2/themes → ~/.config/opencode/themes）
+│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题、refine skill、refine-checker 子代理（configs/opencode2 → ~/.config/opencode）
 │   ├── opencode2-auth.py      # OpenCode 凭据导入（sync: skip，手动执行；密钥从 .secrets 解析）
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
@@ -103,6 +103,11 @@ configs/
 │   │           └── ...
 │   ├── opencode2/
 │   │   ├── auth.json          # 凭据模板：integrationID → ${provider}（.secrets/ai-providers.json）
+│   │   ├── agents/
+│   │   │   └── refine-checker.md   # refine skill 的只读校验子代理（deny edit）
+│   │   ├── skills/
+│   │   │   └── refine/
+│   │   │       └── SKILL.md   # 每轮起一个全新 checker 子代理，按验收标准复核
 │   │   └── themes/
 │   │       └── wangcai.json   # 匹配旺财 app 配色（暗色 WangCai / 浅色 GitHub 令牌）
 │   ├── pi/
