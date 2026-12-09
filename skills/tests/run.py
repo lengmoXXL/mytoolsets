@@ -49,13 +49,6 @@ SKILLS = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
-# Block ids kept in every variant. Structure blocks are kept body-only.
-SCAFFOLD = {
-    "code-style": {"goal", "style.summary", "review", "review.scope",
-                   "review.report", "rules"},
-    "product-style": set(),
-}
-
 BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"(\s[^>]*)?>\s*$')
 BLOCK_CLOSE = re.compile(r"^</block\s*>\s*$")
 
@@ -80,14 +73,9 @@ def block_spans(skill_text):
     return regions
 
 
-def skill_blocks(skill_text, skill):
-    return [bid for bid, _, _ in block_spans(skill_text)
-            if bid not in SCAFFOLD[skill]]
-
-
-def skill_variant(skill_text, include, skill):
+def skill_variant(skill_text, include):
     """Drop unselected blocks; a block's own text (lines outside its children)
-    survives when the block is scaffold, selected, or has a selected descendant.
+    survives when the block is selected or has a selected descendant.
     Selected blocks survive whole; markers removed."""
     include = set(include)
     lines = skill_text.splitlines(keepends=True)
@@ -95,7 +83,7 @@ def skill_variant(skill_text, include, skill):
     selected = [(s, e) for bid, s, e in regions if bid in include]
     keep = [True] * len(lines)
     for bid, start, end in regions:
-        if bid in SCAFFOLD[skill] or bid in include:
+        if bid in include:
             continue
         if any(s <= start and end <= e or start <= s and e <= end
                for s, e in selected):
@@ -136,14 +124,14 @@ def load_cases(tests, substr):
     return cases
 
 
-def case_variants(case, skill_text, skill):
+def case_variants(case, skill_text):
     """Map assert name -> skill variant from the assert's selected blocks."""
-    known = set(skill_blocks(skill_text, skill))
+    known = {bid for bid, _, _ in block_spans(skill_text)}
     for a in case["asserts"]:
         for b in a["blocks"]:
             if b not in known:
                 raise SystemExit(f"block not found in SKILL.md: {b}")
-    return {a["name"]: skill_variant(skill_text, a["blocks"], skill)
+    return {a["name"]: skill_variant(skill_text, a["blocks"])
             for a in case["asserts"]}
 
 
@@ -393,7 +381,7 @@ def main():
 
         tasks = []
         for c in cases:
-            variants = case_variants(c, skill_text, skill)
+            variants = case_variants(c, skill_text)
             for a in c["asserts"]:
                 tasks.append((c, a, variants[a["name"]]))
 

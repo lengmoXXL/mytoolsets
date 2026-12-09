@@ -5,15 +5,12 @@ description: Simplify code, scripts, and configuration while preserving behavior
 
 # Code Style
 
-<block name="goal">
 ## Goal
 
 Simplify the implementation while preserving the observable behavior of the
 version under review. Make documentation easier to read while preserving its
 meaning. Bug fixes change behavior, so ignore bugs you notice during the review.
-</block>
 
-<block name="style.summary">
 ## Style Summary
 
 The style is minimal and direct: every unit, state, and step serves a stated
@@ -22,12 +19,9 @@ the same concept uses the same representation; each responsibility has one
 owner; structure mirrors containment and keeps related things together;
 information is ordered by dependency. Names and structure make the code
 self-explanatory.
-</block>
 
-<block name="review">
 ## Review
 
-<block name="review.scope">
 ### What to review
 
 Use the scope the user names, defaulting to uncommitted changes. For a change
@@ -43,9 +37,7 @@ files to sections and outlines, then paragraphs and sentences. Apply the rules
 at every applicable boundary and classify a finding by the largest boundary
 that must change to resolve it; changing a function signature is a
 function-level finding even when its callers span several files.
-</block>
 
-<block name="review.report">
 ### What to report
 
 Check all applicable boundaries in one pass and report the findings together,
@@ -65,10 +57,7 @@ the updated code from the largest boundary, since structural changes can
 invalidate earlier judgments. Continue within the authorized scope until all
 applicable checks pass or further work needs user input, then summarize the
 changes, validation, and any remaining findings.
-</block>
-</block>
 
-<block name="rules">
 ## Rules
 
 <block name="rules.preserve-behavior">
@@ -153,7 +142,6 @@ responsibility (DAMP: descriptive and meaningful phrases); flag a helper
 extracted only to remove that textual similarity when it hides which value
 belongs to each use.
 
-<block name="rules.cohesion">
 ### High Cohesion, Low Coupling
 
 Keep each unit focused on one responsibility and related work together, and
@@ -210,7 +198,6 @@ Keep the branches of one decision in one place and one topic's logic in one
 contiguous block; use a variable immediately after modifying it, with nothing
 unrelated between the change and its use.
 </block>
-</block>
 
 <block name="rules.early-return">
 ### Control Flow Resolves Each Case Early
@@ -234,7 +221,6 @@ unless knowing about that absence is a constraint the reader needs to use the
 code correctly.
 </block>
 
-<block name="rules.gradual">
 ### Progressive Disclosure
 
 Present content so understanding builds gradually: each part sits where the
@@ -266,6 +252,4 @@ Put what a passage depends on before the passage, such as purpose before
 mechanism, a term before its first use, and an antecedent before its pronoun;
 flag forward references and interleaved threads that force the reader to double
 back.
-</block>
-</block>
 </block>
