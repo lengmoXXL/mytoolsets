@@ -60,6 +60,7 @@ vim.lsp.enable('ts_ls')
 vim.lsp.enable('bashls')
 vim.lsp.enable('lua_ls')
 vim.lsp.enable('starpls')
+vim.lsp.enable('jdtls')
 
 vim.keymap.set('n', '<leader>ch', '<cmd>LspClangdSwitchSourceHeader<cr>', { desc = 'Switch source/header' })
 

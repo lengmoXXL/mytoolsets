@@ -13,7 +13,7 @@ usage() {
 
 Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
-                  lua-lsp clice starpls typos-lsp(typos) rust sarasa aurulent droid zmux
+                  lua-lsp clice starpls typos-lsp(typos) rust java(jdk) sarasa aurulent droid zmux
   GitHub asset    rime-ice
   npm             pi-agent(pi) pnpm opencode(opencode2) playwright typescript-lsp
                   bash-lsp pyright
@@ -43,6 +43,7 @@ entry() {
         starpls) echo "gh withered-magic/starpls" ;;
         typos-lsp | typos) echo "gh tekumara/typos-lsp" ;;
         rust) echo "gh rust-lang/rust" ;;
+        java | jdk) echo "gh adoptium/temurin25-binaries" ;;
         sarasa) echo "gh laishulu/Sarasa-Term-SC-Nerd" ;;
         aurulent | droid | droidsansmono) echo "gh ryanoasis/nerd-fonts" ;;
         zmux) echo "gh smithersai/zmux" ;;
@@ -70,7 +71,7 @@ entry() {
 }
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
-typos-lsp rust pi-agent pnpm opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
+typos-lsp rust java pi-agent pnpm opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
 go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice"
 
 latest() {

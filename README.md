@@ -51,6 +51,7 @@ configs/
 │   ├── compiler/               # 语言编译器/运行时
 │   │   ├── clang.sh
 │   │   ├── go.sh
+│   │   ├── java.sh             # Temurin JDK（固定版本，sha256 校验）→ ~/.local/java
 │   │   ├── node.sh
 │   │   ├── python.sh
 │   │   ├── rust.sh
@@ -58,6 +59,7 @@ configs/
 │   ├── lsp/
 │   │   ├── bash-lsp.sh
 │   │   ├── clice.sh
+│   │   ├── java-lsp.sh         # jdtls（固定版本，sha256 校验）→ ~/.local/jdtls，需 Java 25+
 │   │   ├── lua-lsp.sh
 │   │   ├── markdown-oxide.sh
 │   │   ├── pyright-lsp.sh
