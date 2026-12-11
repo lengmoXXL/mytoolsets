@@ -120,12 +120,17 @@ if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "AGENTS.md 规则" || exit 0
     remove_mode codex "${CODEX_AGENTS_DEST:-$HOME/.codex/AGENTS.md}"
     remove_mode pi "${PI_AGENTS_DEST:-$HOME/.pi/agent/AGENTS.md}"
+    remove_mode opencode2 "${OPENCODE_AGENTS_DEST:-$HOME/.config/opencode/AGENTS.md}"
     exit 0
 fi
 
 # 目标文件 <- 按顺序组合的 prompt 文件（prompt 按语义命名，与 agent 的关联只在这里声明）
 install_mode codex "${CODEX_AGENTS_DEST:-$HOME/.codex/AGENTS.md}" \
-    command-examples.md inline-functions.md plain-file-paths.md
+    command-examples.md inline-functions.md plain-file-paths.md small-fixes.md
 
 install_mode pi "${PI_AGENTS_DEST:-$HOME/.pi/agent/AGENTS.md}" \
-    response-style.md command-examples.md git-safety.md editing-constraints.md inline-functions.md file-links.md
+    response-style.md command-examples.md git-safety.md editing-constraints.md inline-functions.md file-links.md small-fixes.md
+
+# 这个目标只为"对所有 agent 生效"的那条而加，其余片段没有要求装给 OpenCode
+install_mode opencode2 "${OPENCODE_AGENTS_DEST:-$HOME/.config/opencode/AGENTS.md}" \
+    small-fixes.md

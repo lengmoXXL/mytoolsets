@@ -81,7 +81,8 @@ configs/
 │   │   ├── git-safety.md
 │   │   ├── inline-functions.md
 │   │   ├── plain-file-paths.md
-│   │   └── response-style.md
+│   │   ├── response-style.md
+│   │   └── small-fixes.md     # 所有 agent：顺手发现的小问题直接修
 │   ├── codex/
 │   │   └── skills/
 │   │       └── refine/
