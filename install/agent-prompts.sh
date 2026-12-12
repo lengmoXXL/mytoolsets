@@ -131,6 +131,6 @@ install_mode codex "${CODEX_AGENTS_DEST:-$HOME/.codex/AGENTS.md}" \
 install_mode pi "${PI_AGENTS_DEST:-$HOME/.pi/agent/AGENTS.md}" \
     response-style.md command-examples.md git-safety.md editing-constraints.md inline-functions.md file-links.md small-fixes.md
 
-# 这个目标只为"对所有 agent 生效"的那条而加，其余片段没有要求装给 OpenCode
+# OpenCode 全局：git-safety 与"对所有 agent 生效"的那条
 install_mode opencode2 "${OPENCODE_AGENTS_DEST:-$HOME/.config/opencode/AGENTS.md}" \
-    small-fixes.md
+    git-safety.md small-fixes.md
