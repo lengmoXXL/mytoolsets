@@ -60,6 +60,7 @@ configs/
 │   │   ├── bash-lsp.sh
 │   │   ├── clice.sh
 │   │   ├── java-lsp.sh         # jdtls（固定版本，sha256 校验）→ ~/.local/jdtls，需 Java 25+
+│   │   ├── kotlin-lsp.sh       # JetBrains kotlin-lsp（固定版本，sha256 校验，仅 macOS）→ ~/.local/kotlin-lsp
 │   │   ├── lua-lsp.sh
 │   │   ├── markdown-oxide.sh
 │   │   ├── pyright-lsp.sh
