@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../tools" && pwd)/common.sh"
 
 REPO_URL="${REPO_URL:-https://github.com/tt-a1i/archify.git}"
-PINNED_COMMIT="e3920894b0f30db7d5fc7d7d4ece57b304c17015"  # v3.2.0
+PINNED_COMMIT="9045d28304f325409b5170198633bb653fc203b9"  # v3.3.5
 SKILL_PATH="${SKILL_PATH:-archify}"
 DEST_ROOT="${AGENTS_HOME:-$HOME/.agents}/skills"
 DEST="$DEST_ROOT/archify"
