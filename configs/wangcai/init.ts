@@ -47,6 +47,7 @@ export default {
     '<leader>bf': { command: 'worktree.fork', desc: ['worktree', 'fork'], global: true },
     '<leader>bd': { command: 'worktree.remove', desc: ['worktree', '删除'], global: true },
     '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
+    '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
   },
   commands: {
     // 输入分支名，在仓库旁边建 worktree：目录是 仓库名-分支名，分支里的 / 换成 -，不会多出目录层级。
@@ -139,6 +140,42 @@ export default {
         const base = at.path.slice(0, at.path.lastIndexOf('/')) || '/';
         const target = await ctx.request('editor', 'resolve', { machine: at.machine, path: cap.path, base }) as { path: string };
         await ctx.publish('onclick', { type: 'file', machine: at.machine, path: target.path, line: cap.start });
+      } catch (e) {
+        ctx.notify(e instanceof Error ? e.message : String(e));
+      }
+    },
+    // markdown 的 [[链接]]：在当前文件目录打开同名文件（无扩展名补 .md），不存在建空文件，已存在直接打开。
+    'wiki.open': async (ctx) => {
+      try {
+        const at = await ctx.request('editor', 'cursor') as { machine: Machine; path: string; line: number; column: number } | undefined;
+        if (!at) return ctx.notify('编辑器里没有打开的文件');
+        if (!at.path.endsWith('.md')) return ctx.notify('只在 markdown 文件里生效');
+        const result = await ctx.request('editor', 'read', { machine: at.machine, path: at.path }) as { text?: string; reason?: string; notText?: string };
+        if (result.text === undefined) return ctx.notify(result.reason ?? result.notText ?? '读不到这个文件');
+        const line = result.text.split('\n')[at.line - 1] ?? '';
+        const col = at.column - 1;
+        let body: string | undefined;
+        for (const m of line.matchAll(/\[\[([^\]]+)\]\]/g)) {
+          const start = m.index ?? 0;
+          if (col >= start && col <= start + m[0].length - 1) { body = m[1]; break; }
+        }
+        if (body === undefined) return ctx.notify('光标不在 [[链接]] 上');
+        let name = body.split('|')[0].split('#')[0].trim();
+        if (!name) return ctx.notify('链接是空的');
+        if (!/\.[^/\\]+$/.test(name)) name += '.md';
+        const base = at.path.slice(0, at.path.lastIndexOf('/')) || '/';
+        const target = `${base}/${name}`;
+        const stat = await ctx.request('editor', 'read', { machine: at.machine, path: target }) as { missing?: boolean; reason?: string };
+        if (stat.reason) return ctx.notify(stat.reason);
+        if (stat.missing) {
+          // editor 的 write 只写已存在的文件，创建走 shell
+          const made = await ctx.exec(at.machine, 'mkdir', ['-p', target.slice(0, target.lastIndexOf('/'))]);
+          if (made.code !== 0) return ctx.notify(made.stderr.trim());
+          const touched = await ctx.exec(at.machine, 'touch', [target]);
+          if (touched.code !== 0) return ctx.notify(touched.stderr.trim());
+        }
+        const resolved = await ctx.request('editor', 'resolve', { machine: at.machine, path: target, base }) as { path: string };
+        await ctx.publish('onclick', { type: 'file', machine: at.machine, path: resolved.path });
       } catch (e) {
         ctx.notify(e instanceof Error ? e.message : String(e));
       }
