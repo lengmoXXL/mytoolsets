@@ -13,11 +13,10 @@ usage() {
 
 Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
-                  lua-lsp clice starpls typos-lsp(typos) rust java(jdk) kotlin-lsp sarasa aurulent droid zmux
+                  lua-lsp clice starpls typos-lsp(typos) rust java(jdk) kotlin-lsp sarasa aurulent droid zmux tldr
   GitHub asset    rime-ice
   npm             pi-agent(pi) pnpm opencode(opencode2) playwright typescript-lsp
                   bash-lsp pyright
-  PyPI            tldr
   crates.io       tree-sitter
   其他            go gopls node zig
   git commit      archify doc-research neovim-skill markdown-oxide
@@ -56,7 +55,7 @@ entry() {
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
         pyright) echo "npm pyright" ;;
-        tldr) echo "pypi tldr" ;;
+        tldr) echo "gh tealdeer-rs/tealdeer" ;;
         tree-sitter) echo "crates tree-sitter-cli" ;;
         go) echo "go -" ;;
         gopls) echo "gopls -" ;;
