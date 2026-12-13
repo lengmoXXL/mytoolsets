@@ -34,6 +34,7 @@ usage() {
 
 凭据另外由 install/opencode2-auth.py 从 .secrets 导入（sync: skip，手动执行）。
 主题只同步文件，选中哪个主题由 ~/.config/opencode/cli.json 的 theme.name 决定（/themes 可切换）。
+opencode.json 只补缺 compaction 默认键，其余内容（mcp 等）机器本地、不托管。
 EOF
 }
 
@@ -133,6 +134,29 @@ fi
 # 放在版本早退之前，版本没变时 --update 也能把配置同步过去
 sync_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
 sync_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
+
+# opencode.json 默认键：缺 compaction 才补（1M 窗口留 500k 余量 = 500k 触发压缩）；
+# 已有 compaction 或 mcp 等机器本地内容一律不动
+config_tmp="$(mktemp)"
+if ! python3 - "$CONFIG_DIR/opencode.json" <<'PY' > "$config_tmp"
+import json, sys
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+except FileNotFoundError:
+    doc = {}
+if "compaction" not in doc:
+    doc = {"compaction": {"buffer": 500000}, **doc}
+json.dump(doc, sys.stdout, ensure_ascii=False, indent=2)
+sys.stdout.write("\n")
+PY
+then
+    echo "警告: 跳过 opencode.json 默认键写入" >&2
+elif [[ -s "$config_tmp" ]]; then
+    write_file_if_changed "$CONFIG_DIR/opencode.json" "$config_tmp"
+fi
+rm -f "$config_tmp"
 
 if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then
     echo "OpenCode ${OPENCODE_VERSION} 已安装: $OPENCODE_BIN"
