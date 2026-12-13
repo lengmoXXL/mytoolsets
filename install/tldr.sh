@@ -5,12 +5,15 @@
 # 用法: ./install/tldr.sh [--remove] [--update]；CN=1 走国内代理
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../tools" && pwd)/common.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 BIN_DIR="${HOME}/.local/bin"
 TLDR_BIN="${BIN_DIR}/tldr"
 TLDR_VERSION="1.9.1"
 CURL_USER_AGENT="configs-install-tldr"
 GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
+PAGES_SOURCE="${SCRIPT_DIR}/../configs/tldr/pages"
+PAGES_DEST="${HOME}/.local/share/tealdeer/pages"
 
 UPDATE=0
 REMOVE=0
@@ -26,7 +29,22 @@ done
 if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "tldr（tealdeer）" || exit 0
     remove_file "$TLDR_BIN"
+    while IFS= read -r rel; do
+        remove_file "$PAGES_DEST/$rel"
+    done < <(cd "$PAGES_SOURCE" && find . -type f | sed 's|^\./||')
     exit 0
+fi
+
+# 自定义页逐文件覆盖仓库托管的页，目标目录里用户自己的页不动；
+# 清单走 fd 3，stdin 留给 write_file_if_changed 的更新确认
+if [[ -d "$PAGES_SOURCE" ]]; then
+    mkdir -p "$PAGES_DEST"
+    while IFS= read -r -u 3 rel; do
+        tmp="$(mktemp)"
+        cp "$PAGES_SOURCE/$rel" "$tmp"
+        write_file_if_changed "$PAGES_DEST/$rel" "$tmp"
+        rm -f "$tmp"
+    done 3< <(cd "$PAGES_SOURCE" && find . -type f | sed 's|^\./||')
 fi
 
 for dep in curl install mktemp uname; do
