@@ -1,5 +1,5 @@
 #!/bin/bash
-# 安装/更新 Pi：CLI（npm 固定版本）+ 用户配置、自研 extensions 与 refine skill
+# 安装/更新 Pi：CLI（npm 固定版本）+ 用户配置与自研 extensions
 # 固定版本写在 PI_VERSION；升级前用 tools/latest-version.sh pi-agent 查上游
 
 set -euo pipefail
@@ -27,7 +27,7 @@ usage() {
 
 选项:
   --registry URL  使用指定 npm registry 安装 Pi CLI
-  --remove        卸载 Pi（CLI、配置、自研 extensions 与 refine skill）
+  --remove        卸载 Pi（CLI、配置与自研 extensions）
   --update        更新已安装的部分（未安装则跳过）
 
 环境变量:
@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$REMOVE" == "1" ]]; then
-    confirm_remove "pi（CLI + 配置、extensions 与 refine skill）" || exit 0
+    confirm_remove "pi（CLI + 配置与 extensions）" || exit 0
     if command -v npm &>/dev/null; then
         npm uninstall -g --prefix "$NPM_PREFIX" "$PI_PACKAGE"
     else
@@ -78,7 +78,6 @@ if [[ "$REMOVE" == "1" ]]; then
     done
     remove_dir "$CONFIG_TARGET/themes"
     remove_dir "$CONFIG_TARGET/agents"
-    remove_dir "$CONFIG_TARGET/skills/refine"
     # 尚未升级的机器仍可能装有旧版 refine 扩展。
     remove_file "$CONFIG_TARGET/extensions/refine.ts"
     # 只删镜像安装的自研 *.ts，不动目录里 pi 包管理的其他文件
@@ -201,7 +200,6 @@ sync_dir() {
 
 sync_dir "$CONFIG_SOURCE/themes" "$CONFIG_TARGET/themes" "pi themes"
 sync_dir "$CONFIG_SOURCE/agents" "$CONFIG_TARGET/agents" "pi agents"
-sync_dir "$CONFIG_SOURCE/skills/refine" "$CONFIG_TARGET/skills/refine" "pi refine skill"
 
 # 只镜像自研 *.ts（node_modules、tsconfig 等编辑器辅助文件不装）；
 # 目标目录里 pi 包管理的文件（subagent/ 等）被 exclude 保护，不会被 --delete 删除

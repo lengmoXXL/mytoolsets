@@ -15,7 +15,7 @@ configs/
 │   ├── clash-for-linux.sh
 │   ├── clashctl.sh
 │   ├── cmake.sh
-│   ├── codex.sh               # Codex CLI（固定版本）+ config.toml 默认键 + refine skill
+│   ├── codex.sh               # Codex CLI（固定版本）+ config.toml 默认键
 │   ├── doc-research.sh         # doc-research CLI（固定 commit）+ doc-research-init
 │   ├── fd.sh
 │   ├── fonts.sh
@@ -28,11 +28,11 @@ configs/
 │   ├── link.sh
 │   ├── nvim.sh                # Neovim + 配置（configs/nvim）
 │   ├── nvim-ft.sh
-│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题、refine skill、refine-checker 子代理（configs/opencode2 → ~/.config/opencode）
+│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题、refine-checker 子代理（configs/opencode2 → ~/.config/opencode）
 │   ├── opencode2-auth.py      # OpenCode 凭据导入（sync: skip，手动执行；密钥从 .secrets 解析）
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
-│   ├── pi.sh                  # Pi CLI（npm 固定版本）+ 配置、自研 extensions 与 refine skill
+│   ├── pi.sh                  # Pi CLI（npm 固定版本）+ 配置与自研 extensions
 │   ├── pi-auth.py             # auth.json 合并式更新（sync: skip，手动执行）
 │   ├── pj.sh
 │   ├── playwright.sh
@@ -73,7 +73,8 @@ configs/
 │       ├── code-report.sh
 │       ├── code-style.sh
 │       ├── neovim-skill.sh
-│       └── product-style.sh    # 体验评审 skill + ~/.agents/skills/product-style
+│       ├── product-style.sh    # 体验评审 skill + ~/.agents/skills/product-style
+│       └── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
 ├── configs/
 │   ├── agents/
 │   │   ├── command-examples.md
@@ -84,10 +85,6 @@ configs/
 │   │   ├── plain-file-paths.md
 │   │   ├── response-style.md
 │   │   └── small-fixes.md     # 所有 agent：顺手发现的小问题直接修
-│   ├── codex/
-│   │   └── skills/
-│   │       └── refine/
-│   │           └── SKILL.md
 │   ├── ghostty/
 │   │   └── config
 │   ├── herdr/
@@ -109,9 +106,6 @@ configs/
 │   │   ├── auth.json          # 凭据模板：integrationID → ${provider}（.secrets/ai-providers.json）
 │   │   ├── agents/
 │   │   │   └── refine-checker.md   # refine skill 的只读校验子代理（deny edit）
-│   │   ├── skills/
-│   │   │   └── refine/
-│   │   │       └── SKILL.md   # 每轮起一个全新 checker 子代理，按验收标准复核
 │   │   └── themes/
 │   │       └── wangcai.json   # 匹配旺财 app 配色（暗色 WangCai / 浅色 GitHub 令牌）
 │   ├── pi/
@@ -128,9 +122,6 @@ configs/
 │   │   │   ├── herdr-agent-state.ts  # herdr 状态上报集成（herdr 管理，升级时从 herdr integration install pi 重新同步）
 │   │   │   ├── link-pi-types.sh
 │   │   │   └── tsconfig.json
-│   │   ├── skills/
-│   │   │   └── refine/
-│   │   │       └── SKILL.md
 │   │   └── themes/
 │   │       ├── gray.json
 │   │       └── gray-light.json
@@ -157,6 +148,8 @@ configs/
 │   │   └── ...
 │   ├── product-style/
 │   │   └── ...
+│   ├── refine/
+│   │   └── SKILL.md           # 通用修改→检查循环，opencode/codex/pi 共享
 │   └── tests/
 │       └── run.py             # skill 回归测试
 └── tools/
