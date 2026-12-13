@@ -1,4 +1,3 @@
 patch:
   schema_list:
     - schema: rime_ice
-    - schema: cmds

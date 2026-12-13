@@ -39,7 +39,7 @@ configs/
 │   ├── pnpm.sh                # pnpm（npm 固定版本）
 │   ├── prd.sh
 │   ├── ripgrep.sh
-│   ├── rime.sh                # 鼠须管 Squirrel（固定版本 pkg）+ 雾凇拼音 rime-ice（nightly full.zip，sha256 校验）+ 极简配置（命令词库 + Tab 补全 lua）
+│   ├── rime.sh                # 鼠须管 Squirrel（固定版本 pkg）+ 雾凇拼音 rime-ice（nightly full.zip，sha256 校验）+ 极简配置
 │   ├── starship.sh             # Starship 提示符 + pure 预设配置；接管 shell 托管块，检测到 Oh My Zsh / Oh My Bash 先卸载
 │   ├── style-check.sh
 │   ├── tldr.sh
@@ -127,13 +127,7 @@ configs/
 │   │       └── gray-light.json
 │   ├── rime/
 │   │   ├── default.custom.yaml
-│   │   ├── squirrel.custom.yaml
-│   │   ├── cmds.schema.yaml
-│   │   ├── cmds.txt               # 「命令」方案手写词库（每行一个 token 路径，可带 :注释 标注最后一个 token）
-│   │   ├── cmds.fig.txt           # tools/fig2cmds.mjs 从 @withfig/autocomplete 生成的静态词库（git fd find grep rg）
-│   │   └── lua/
-│   │       ├── cmds.lua
-│   │       └── cmds_processor.lua
+│   │   └── squirrel.custom.yaml
 │   ├── starship/
 │   │   └── starship.toml
 │   ├── tmux/
@@ -154,12 +148,8 @@ configs/
 │       └── run.py             # skill 回归测试
 └── tools/
     ├── build-perf-to-profile.sh
-    ├── cmds-tests/              # 「命令」方案回归：librime 无 GUI 夹具、引擎与词库回归
-    │   ├── harness.py
-    │   └── regress.py
     ├── common.sh                # install 脚本共享函数（confirm_update / managed block / write-if-changed）
     ├── doc-research-init.sh      # 初始化文献调研项目（raw/tr/dist + 工作流 README）
-    ├── fig2cmds.mjs             # 从 @withfig/autocomplete 的 spec 生成 configs/rime/cmds.fig.txt（只取静态部分）
     ├── git-prune-merged.sh
     ├── latest-version.sh        # 查询工具的上游最新版本（--all 列出全部）
     ├── link.sh                  # 文本中的路径 -> OSC 8 终端超链接（存在性校验）
