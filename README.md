@@ -71,9 +71,8 @@ configs/
 │   └── skill/                  # skill 安装
 │       ├── archify.sh          # 画图 skill（固定 commit）+ ~/.agents/skills/archify
 │       ├── code-report.sh
-│       ├── code-style.sh
+│       ├── code-style.sh       # 代码/文档/产品体验检查 skill + ~/.agents/skills/code-style（卸载旧 product-style）
 │       ├── neovim-skill.sh
-│       ├── product-style.sh    # 体验评审 skill + ~/.agents/skills/product-style
 │       └── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
 ├── configs/
 │   ├── agents/
@@ -142,8 +141,6 @@ configs/
 │   ├── code-report/
 │   │   └── ...
 │   ├── code-style/
-│   │   └── ...
-│   ├── product-style/
 │   │   └── ...
 │   ├── refine/
 │   │   └── SKILL.md           # 通用修改→检查循环，opencode/codex/pi 共享

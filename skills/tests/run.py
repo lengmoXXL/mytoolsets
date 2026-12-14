@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Regression tests for the code-style and product-style skills.
+"""Regression tests for the code-style skill.
 
 Each case contains a context and a list of asserts. Each assert names a variant,
 lists its selected blocks, and supplies its complete
 expectation in `expect`. The judge answers YES or NO based on that expectation
-and the variant's review. Product-style reports only the highest-impact finding.
+and the variant's review. Product cases set `"product": true`, which grants
+workspace write access and asks for only the highest-impact finding; the
+code-style skill covers code, documentation, and product behavior.
 
 SKILL.md delimits every selectable block with paired `<block name="id">` ...
 `</block>` tags, using dotted hierarchical ids
@@ -34,8 +36,8 @@ From the repository root
   python3 skills/tests/run.py --case repeated --jobs 4
   python3 skills/tests/run.py --judge-backend codex --judge-model gpt-6.2-sol
   python3 skills/tests/run.py --list
-  python3 skills/tests/run.py --skill product-style --case finder-paste
-  python3 skills/tests/run.py --reeval skills/product-style/tests/results/<ts>
+  python3 skills/tests/run.py --case finder-paste
+  python3 skills/tests/run.py --reeval skills/code-style/tests/results/<ts>
 """
 import argparse
 import json
@@ -49,12 +51,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-SKILLS = Path(__file__).resolve().parents[1]
+SKILL = "code-style"
+TESTS = Path(__file__).resolve().parents[1] / SKILL / "tests"
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 OPENCODE_DEFAULT_MODEL = "alibaba-token-plan-cn/qwen4-max"
-# opencode's review tools mirror pi's read,grep,find,ls (bash only for
-# product-style); everything else is denied so the run stays read-only.
+# opencode's review tools mirror pi's read,grep,find,ls (plus bash for product
+# cases); everything else is denied so the run stays read-only.
 OPENCODE_TOOL_DENIES = ["webfetch", "websearch", "task", "skill", "question",
                         "external_directory"]
 
@@ -115,8 +118,9 @@ def load_cases(tests, substr):
         if substr and substr not in d.name:
             continue
         meta = json.loads((d / "case.json").read_text())
-        if meta.keys() != {"context", "asserts"}:
-            raise SystemExit(f"{d.name}: case must contain context and asserts")
+        if not {"context", "asserts"} <= meta.keys() <= {"context", "asserts", "product"}:
+            raise SystemExit(
+                f"{d.name}: case must contain context and asserts, optional product")
         ctx = meta["context"]
         files = ctx.get("files") or sorted(
             p.name for p in d.iterdir() if p.name != "case.json"
@@ -127,7 +131,7 @@ def load_cases(tests, substr):
             if not isinstance(a["expect"], str) or not a["expect"].strip():
                 raise SystemExit(f"{d.name}: {a['name']}: expect must be nonempty text")
         cases.append({"id": d.name, "dir": d, "files": files,
-                      "skill": tests.parent.name,
+                      "product": meta.get("product", False),
                       "context": ctx,
                       "asserts": meta["asserts"]})
     return cases
@@ -170,22 +174,21 @@ def default_model(backend):
 
 
 def review_prompt(case, skill_text, inline_skill):
-    skill = case["skill"]
     ctx = case["context"]
     task = ctx.get("task") or (
         f"review these files in the current directory: {', '.join(case['files'])}"
     )
-    p = f"Apply the {skill} skill to {task}. "
+    p = f"Apply the {SKILL} skill to {task}. "
     if ctx.get("background"):
         p += "Background: " + ctx["background"] + " "
-    if skill == "product-style":
+    if case["product"]:
         p += ("If any findings qualify, report only the one with the greatest "
               "observable impact on the user's goal. Use the skill's format. "
               "If none qualify, say so.")
     else:
         p += "Report all findings in the skill's format."
     if inline_skill:
-        p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
+        p += f"\n\n=== {SKILL} skill ===\n{skill_text}\n=== end skill ==="
     return p
 
 
@@ -203,7 +206,7 @@ def pi_review(skill_text, case, model, timeout, workroot):
     skillfile = workroot / (ws.name + ".SKILL.md")
     skillfile.write_text(skill_text)
     tools = "read,grep,find,ls"
-    if case["skill"] == "product-style":
+    if case["product"]:
         tools += ",bash"
     cmd = [
         "pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
@@ -242,7 +245,7 @@ def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None, sandbox="r
 
 def codex_review(skill_text, case, model, reasoning, timeout, workroot):
     ws = stage_case(case, workroot)
-    sandbox = "workspace-write" if case["skill"] == "product-style" else "read-only"
+    sandbox = "workspace-write" if case["product"] else "read-only"
     return codex_call(review_prompt(case, skill_text, inline_skill=True),
                       model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
 
@@ -304,7 +307,7 @@ def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
 
 def opencode_review(skill_text, case, model, timeout, workroot):
     ws = stage_case(case, workroot)
-    agent = "eval-reviewer-bash" if case["skill"] == "product-style" else "eval-reviewer"
+    agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
     return opencode_call(review_prompt(case, skill_text, inline_skill=True),
                          model, agent, timeout, workroot, cwd=ws)
 
@@ -375,8 +378,6 @@ def report(cases, scored, label, results):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    skills = ("code-style", "product-style")
-    ap.add_argument("--skill", choices=skills, help="suite (defaults to the saved run's suite or code-style)")
     ap.add_argument("--case", help="run cases whose id contains this substring")
     ap.add_argument("--backend", choices=["pi", "codex", "opencode"], default="pi",
                     help="review engine (default pi)")
@@ -394,18 +395,7 @@ def main():
     args = ap.parse_args()
 
     saved_results = Path(args.reeval).resolve() if args.reeval else None
-    saved_skill = None
-    if saved_results:
-        saved_skill = next((
-            name for name in skills
-            if saved_results.parent == (SKILLS / name / "tests" / "results").resolve()
-        ), None)
-        if args.skill and saved_skill and args.skill != saved_skill:
-            raise SystemExit(f"saved reviews belong to {saved_skill}")
-
-    skill = args.skill or saved_skill or "code-style"
-    tests = SKILLS / skill / "tests"
-    cases = load_cases(tests, args.case)
+    cases = load_cases(TESTS, args.case)
     if not cases:
         raise SystemExit("no matching cases")
     if saved_results:
@@ -415,7 +405,7 @@ def main():
                    for a in case["asserts"])
         ]
         if not cases:
-            raise SystemExit(f"no saved reviews for the selected {skill} cases")
+            raise SystemExit("no saved reviews for the selected cases")
     if args.list:
         for c in cases:
             names = ", ".join(a["name"] for a in c["asserts"])
@@ -426,7 +416,7 @@ def main():
     judge_model = args.judge_model or default_model(args.judge_backend)
     label = f"{args.backend}:{review_model or 'default'}"
 
-    workroot = Path(tempfile.mkdtemp(prefix=f"{skill}-test-"))
+    workroot = Path(tempfile.mkdtemp(prefix=f"{SKILL}-test-"))
     items = [(c, a) for c in cases for a in c["asserts"]]
 
     def judge_and_save(c, a, out):
@@ -452,8 +442,8 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             scored = dict(pool.map(rejudge, items))
     else:
-        skill_text = (tests.parent / "SKILL.md").read_text()
-        results = tests / "results" / time.strftime("%Y%m%d-%H%M%S")
+        skill_text = (TESTS.parent / "SKILL.md").read_text()
+        results = TESTS / "results" / time.strftime("%Y%m%d-%H%M%S")
         results.mkdir(parents=True)
 
         tasks = []

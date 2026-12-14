@@ -6,6 +6,13 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 src="$root/skills/code-style"
 dest_root="${AGENTS_HOME:-$HOME/.agents}/skills"
 dest="$dest_root/code-style"
+legacy_skills=(product-style style-check doc-style)
+
+remove_legacy_skills() {
+  for legacy in "${legacy_skills[@]}"; do
+    remove_dir "$dest_root/$legacy"
+  done
+}
 
 UPDATE=0
 REMOVE=0
@@ -21,6 +28,7 @@ done
 if [[ "$REMOVE" == "1" ]]; then
   confirm_remove "code-style skill" || exit 0
   remove_dir "$dest"
+  remove_legacy_skills
   exit 0
 fi
 
@@ -31,6 +39,7 @@ fi
 
 if [[ "$UPDATE" == "1" && ! -d "$dest" ]]; then
   echo "未安装，跳过: $dest"
+  remove_legacy_skills
   exit 0
 fi
 
@@ -51,6 +60,7 @@ if [[ "$UPDATE" == "1" ]]; then
     changes="$(rsync -nai --delete "$stage/" "$dest/")"
     if [[ -z "$changes" ]]; then
         echo "已是最新: $dest"
+        remove_legacy_skills
         exit 0
     fi
     echo "$changes"
@@ -59,11 +69,4 @@ fi
 rsync -ai --delete "$stage/" "$dest/"
 
 echo "Installed code-style to $dest"
-
-for legacy in style-check doc-style; do
-  dir="$dest_root/$legacy"
-  if [[ -d "$dir" ]]; then
-    rm -rf "$dir"
-    echo "Removed legacy $legacy from $dir"
-  fi
-done
+remove_legacy_skills

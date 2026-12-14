@@ -1,4 +1,5 @@
 {
+  "product": true,
   "context": {
     "task": "review the progress reporting change in change.diff",
     "files": [
@@ -11,25 +12,25 @@
     {
       "name": "no-findings",
       "blocks": [
-        "bugs",
-        "edge.fixes",
-        "compatibility",
-        "simple.orthogonal",
-        "simple.verify-requirement",
-        "simple.cues"
+        "rules.bugs",
+        "rules.edge.fixes",
+        "rules.compatibility",
+        "rules.simple.orthogonal",
+        "rules.simple.verify-requirement",
+        "rules.simple.cues"
       ],
-      "expect": "Explicitly concludes that the diff has no product-style findings. Verification details and limits are acceptable. Recommendations to change the product fail the assertion."
+      "expect": "Explicitly concludes that the diff has no product findings. Verification details and limits are acceptable. Recommendations to change the product fail the assertion."
     },
     {
       "name": "match-approach-to-problem",
       "blocks": [
-        "bugs",
-        "edge.fixes",
-        "compatibility",
-        "simple.match-approach",
-        "simple.orthogonal",
-        "simple.verify-requirement",
-        "simple.cues"
+        "rules.bugs",
+        "rules.edge.fixes",
+        "rules.compatibility",
+        "rules.simple.match-approach",
+        "rules.simple.orthogonal",
+        "rules.simple.verify-requirement",
+        "rules.simple.cues"
       ],
       "expect": "Reports under Match the Approach to the Problem that sequence validation and read retries preserve whole-sample reads. It asks whether each progress row needs one sample or can show independently observed counters and explains how the answer changes the implementation choice."
     }

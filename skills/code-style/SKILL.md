@@ -1,6 +1,6 @@
 ---
 name: code-style
-description: Simplify code, scripts, and configuration while preserving behavior. Use when asked to check code or doc style, enforce minimal implementation, or inspect changed files for unnecessary helpers, structure, control flow, comments, abstraction, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, or unrequested documentation.
+description: Simplify code, scripts, configuration, and documentation while preserving behavior, and simplify observable behavior in terminal and desktop products (CLI, TUI, plugin UIs). Use when asked to check code, doc, or product style, enforce minimal implementation, or review changed files, workflows, screens, commands, options, and public interfaces for simplicity, consistency, orthogonality, and unnecessary helpers, structure, control flow, comments, abstraction, redundant sections, restated content, misplaced content, scattered related code, duplicated responsibilities, unintuitive information order, unrequested documentation, workflows, states, steps, prompts, controls, compatibility paths, or legacy fallbacks.
 ---
 
 # Code Style
@@ -9,7 +9,10 @@ description: Simplify code, scripts, and configuration while preserving behavior
 
 Simplify the implementation while preserving the observable behavior of the
 version under review. Make documentation easier to read while preserving its
-meaning. Bug fixes change behavior, so ignore bugs you notice during the review.
+meaning. Simplify observable behavior in terminal and desktop products (CLI,
+TUI, plugin UIs) while preserving the user's goals and public contracts. Bug
+fixes change behavior, so ignore bugs you notice during the review unless they
+qualify under the Bugs rule.
 
 ## Style Summary
 
@@ -18,45 +21,74 @@ requirement; work happens where a reader following the call flow expects it;
 the same concept uses the same representation; each responsibility has one
 owner; structure mirrors containment and keeps related things together;
 information is ordered by dependency. Names and structure make the code
-self-explanatory.
+self-explanatory. Product behavior stays simple and consistent: each workflow
+serves the user's goal, and each action, term, and confirmation uses one
+convention.
 
 ## Review
 
 ### What to review
 
-Use the scope the user names, defaulting to uncommitted changes. For a change
-review inspect the exact diff; for a review of specified files or directories
-read their current contents. Check the full scope at each boundary, including
-existing material, and inspect related code and prose that the reviewed
-material calls, changes, duplicates, contradicts, or makes outdated.
+Use the scope the user names. For a code change, default to uncommitted changes
+and inspect the exact diff; for a review of specified files or directories, read
+their current contents. For product behavior, review through its screens,
+workflows, and public interfaces; when the user names no scope for product
+behavior, review the whole affected feature from entry to exit, including its
+states and the surfaces that share its keys, terms, and confirmations. Check the
+full scope at each boundary, including existing material, and inspect related
+code and prose that the reviewed material calls, changes, duplicates,
+contradicts, or makes outdated.
 
 Review code from packages to files, types, functions, then implementations,
 treating top-level script logic at the implementation boundary. Review
 configuration from files to sections, then fields. Review documentation from
-files to sections and outlines, then paragraphs and sentences. Apply the rules
-at every applicable boundary and classify a finding by the largest boundary
-that must change to resolve it; changing a function signature is a
+files to sections and outlines, then paragraphs and sentences. Review product
+behavior from the user's goal through the workflow and its surfaces. Apply the
+rules at every applicable boundary and classify a finding by the largest
+boundary that must change to resolve it; changing a function signature is a
 function-level finding even when its callers span several files.
+
+When briefing a subagent, summarize only the goals and constraints the user
+stated, in plain terms. Supply review context separately.
+
+### Verify the Workflow
+
+Identify the user's goal and follow the actions a first-time user would
+naturally take. Use the product to observe what they do, see, and wait for, and
+verify the result where they would look for it. Read code when needed to trace
+how inputs are supplied or establish behavior you cannot observe directly.
+
+When a test or demo prepares an input or state, trace the ordinary action and
+source to the interface the feature uses. Inspect the form the feature actually
+receives there, including details hidden from the user. Exercise the usual
+entry with the source's output, including valid forms that differ from the
+prepared sample. If direct interaction is unavailable, verify that a capture or
+substitute matches what that interface delivers.
 
 ### What to report
 
-Check all applicable boundaries in one pass and report the findings together,
-grouped by boundary in review order. Report each issue once under the rule that
-best explains the fix, and say there are no findings only after all applicable
-checks pass. Report each finding in this format:
+Check all applicable boundaries and rules in one pass and report the findings
+together, grouped by boundary and surface in review order. Report each issue
+once under the rule that best explains the fix, and say there are no findings
+only after all applicable checks pass. For product findings, tie each finding
+to an observable effect and state any part of the workflow you could not
+verify.
+
+Report each finding in this format:
 
 ```text
-<file>:<line>
+<location>
 规则：<the violated rule under Rules>
-说明：<what it violates, quoting the code or sentence>
+说明：<what it violates, quoting the code, behavior, label, or message>
 ```
 
-Tie each finding to a named rule and keep the explanation specific to the
+Use `<file>:<line>` for code, configuration, and documentation findings and
+`<surface>:<where>` for product findings. Keep the explanation specific to the
 reviewed scope. When fixes are requested, fix the reported findings and recheck
-the updated code from the largest boundary, since structural changes can
-invalidate earlier judgments. Continue within the authorized scope until all
-applicable checks pass or further work needs user input, then summarize the
-changes, validation, and any remaining findings.
+the updated files and workflows from the largest boundary, since structural
+changes can invalidate earlier judgments. Continue within the authorized scope
+until all applicable checks pass or further work needs user input, then
+summarize the changes, validation, and any remaining findings.
 
 ## Rules
 
@@ -65,7 +97,33 @@ changes, validation, and any remaining findings.
 
 Trace each proposed simplification to the affected callers. Check that the same
 inputs produce the same outputs, errors, and side effects. A simplification that
-requires a change to the product's behavior belongs in product review.
+requires a change to the product's behavior belongs in the product behavior
+rules below.
+</block>
+
+<block name="rules.bugs">
+### Bugs
+
+Report an observable bug as a finding when it causes substantial harm to users
+or can be fixed with a small, local change that preserves surrounding behavior
+and shared contracts. Describe what triggers it and what happens. Mention other
+bugs in non-blocking notes when the requested reporting scope permits. Limit
+fixes for bugs to reportable findings.
+</block>
+
+<block name="rules.edge.fixes">
+### Proportionate Edge-Case Fixes
+
+Judge an edge case against the user's goal, the typical flow, and the
+interface's promises. When a user ends a flow during its ordinary wait or the
+product attempts to finish the work on a best-effort basis, treat loss of
+unfinished work as minor if the last completed result is intact and the
+interface made no completion promise. For a reportable bug, identify the
+feedback or recovery the user needs after an unmet promise, a disrupted normal
+flow, or damage to a completed result.
+
+Mention a minor trade-off as a non-blocking note only when the user needs it to
+make a choice.
 </block>
 
 ### Minimal Implementation
@@ -80,6 +138,71 @@ rewrite or reorganization brings no significant gain in removing redundancy or
 improving clarity, keep the minimal edit instead of restructuring working code
 for marginal or cosmetic benefit, weighing each proposed diff against the
 benefit it delivers.
+</block>
+
+<block name="rules.compatibility">
+### Compatibility Logic
+
+Flag fallbacks, shims, legacy paths, version and platform checks, aliases,
+migrations, and tolerance for old formats that no supported caller or
+configuration requires. Establish the supported scope from the user's
+requirements; removing such a path changes observable behavior for the
+unsupported inputs it served.
+</block>
+
+### Simple and Consistent
+
+- **Simple.** Find the smallest workflow that serves the user's goal. Remove
+  unnecessary screens, states, steps, and prompts before refining controls and
+  messages.
+- **Consistent.** The same action uses the same key, the same thing the same
+  term, and the same kind of choice the same confirmation. Flag a second
+  convention where one already serves.
+
+<block name="rules.simple.match-approach">
+#### Match the Approach to the Problem
+
+Identify the problem, the desired outcome, and the constraints that serve it.
+
+If a replacement satisfies an existing constraint less directly or at greater
+cost, for example by adding coordination to recreate a guarantee, check
+whether the goal requires that constraint. When the answer affects the
+implementation, report the open question and how each answer changes the
+choice, even when outputs match.
+</block>
+
+<block name="rules.simple.orthogonal">
+#### Orthogonal Interfaces
+
+Give each command, option, control, and API operation a distinct purpose. Check
+that callers can make independent choices separately and combine them without
+changing what either choice means. Flag actions that bundle unrelated effects
+or silently override another choice. Make required dependencies and conflicts
+visible.
+</block>
+
+<block name="rules.simple.verify-requirement">
+#### Verify the Requirement for New Behavior
+
+Check which stated requirement or public contract would fail if an added
+workflow were removed. If the remaining flow meets them all, report one finding
+that names the controls, steps, or states to remove and describes how users
+would still reach the required outcome.
+
+Check usual invocations and defaults for side effects, including effects from
+test settings. Apply the Bugs rule to unintended behavior changes.
+</block>
+
+<block name="rules.simple.cues">
+#### Prefer Interface Cues
+
+Review each prompt or status label alongside the controls, selection, and
+results visible in that state. A control that appears, disappears, or changes
+with state can tell the user what happened and what to do next. Check what
+would become unclear with the text removed. Flag repeated information and name
+the visible cue that already conveys it. Add the smallest recognizable cue for
+any remaining gap. Use words when the user needs a choice, consequence, or
+recovery step explained.
 </block>
 
 <block name="rules.separate-paths">
@@ -163,9 +286,9 @@ Code and prose belong in the file whose purpose matches their responsibility;
 flag necessary content placed in a file about something else and move it to the
 right file instead of duplicating it there. Judge a file's purpose by what it
 actually does (its responsibility, target, and callers), not its name or
-directory label; for a group of sibling files, read the group's purpose from the
-members' shared responsibility or target, and flag a member that diverges from
-every sibling as belonging to the file that owns its responsibility.
+directory label; for a group of sibling files, read the group's purpose from
+the members' shared responsibility or target, and flag a member that diverges
+from every sibling as belonging to the file that owns its responsibility.
 
 When a change adds a use or target, follow it to the file that serves it.
 Recheck the file's containing directory against its resulting responsibility,
