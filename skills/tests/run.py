@@ -18,15 +18,19 @@ Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
 the intended rule, not missing scaffolding.
 
-Two backends are supported:
-  pi    - pi CLI with --skill (default)
-  codex - codex exec with the skill inlined in the prompt, run in an isolated
-          HOME/CODEX_HOME so it cannot auto-load ~/.agents/skills (which would
-          contaminate reduced-block variants).
+Three backends are supported:
+  pi       - pi CLI with --skill (default)
+  codex    - codex exec with the skill inlined in the prompt, run in an isolated
+             HOME/CODEX_HOME so it cannot auto-load ~/.agents/skills (which would
+             contaminate reduced-block variants).
+  opencode - opencode run --standalone with the skill inlined in the prompt, in
+             an isolated HOME/XDG layout (own config, data, cache, state and
+             agents dirs; credentials imported from the real store).
 
 From the repository root
   python3 skills/tests/run.py
   python3 skills/tests/run.py --backend codex --model gpt-6.2-sol
+  python3 skills/tests/run.py --backend opencode --model alibaba-token-plan-cn/qwen4-max
   python3 skills/tests/run.py --case repeated --jobs 4
   python3 skills/tests/run.py --judge-backend codex --judge-model gpt-6.2-sol
   python3 skills/tests/run.py --list
@@ -48,6 +52,11 @@ from pathlib import Path
 SKILLS = Path(__file__).resolve().parents[1]
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
+OPENCODE_DEFAULT_MODEL = "alibaba-token-plan-cn/qwen4-max"
+# opencode's review tools mirror pi's read,grep,find,ls (bash only for
+# product-style); everything else is denied so the run stays read-only.
+OPENCODE_TOOL_DENIES = ["webfetch", "websearch", "task", "skill", "question",
+                        "external_directory"]
 
 BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"(\s[^>]*)?>\s*$')
 BLOCK_CLOSE = re.compile(r"^</block\s*>\s*$")
@@ -152,6 +161,8 @@ def run_cmd(cmd, timeout, cwd=None, stdin=None, env=None):
 def default_model(backend):
     if backend == "codex":
         return CODEX_DEFAULT_MODEL
+    if backend == "opencode":
+        return os.environ.get("OPENCODE_MODEL") or OPENCODE_DEFAULT_MODEL
     if os.environ.get("PI_MODEL"):
         prov = os.environ.get("PI_PROVIDER")
         return f"{prov}/{os.environ['PI_MODEL']}" if prov else os.environ["PI_MODEL"]
@@ -236,9 +247,73 @@ def codex_review(skill_text, case, model, reasoning, timeout, workroot):
                       model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
 
 
+def opencode_agent_md(description, denies):
+    rules = "".join(f'  - action: "{action}"\n    resource: "*"\n    effect: deny\n'
+                    for action in denies)
+    return (f"---\ndescription: {description}\nmode: primary\n"
+            f"permissions:\n{rules}---\n")
+
+
+def opencode_env(workroot):
+    home = Path(tempfile.mkdtemp(dir=workroot, prefix="home-"))
+    agents = home / "cfg" / "opencode" / "agents"
+    for d in (agents, home / "data", home / "cache", home / "state", home / "agents"):
+        d.mkdir(parents=True)
+    (agents / "eval-reviewer.md").write_text(opencode_agent_md(
+        "Eval reviewer (read-only)", ["edit", "bash"] + OPENCODE_TOOL_DENIES))
+    (agents / "eval-reviewer-bash.md").write_text(opencode_agent_md(
+        "Eval reviewer (read-only, bash)", ["edit"] + OPENCODE_TOOL_DENIES))
+    (agents / "eval-judge.md").write_text(opencode_agent_md(
+        "Eval judge (no tools)", ["*"]))
+    env = {**os.environ, "HOME": str(home),
+           "XDG_CONFIG_HOME": str(home / "cfg"),
+           "XDG_DATA_HOME": str(home / "data"),
+           "XDG_CACHE_HOME": str(home / "cache"),
+           "XDG_STATE_HOME": str(home / "state"),
+           "AGENTS_HOME": str(home / "agents")}
+    raw, err = run_cmd(["opencode", "auth", "export", "--standalone"], 60)
+    if err:
+        raise RuntimeError(f"opencode auth export failed: {err}")
+    creds = Path(tempfile.mktemp(dir=workroot, suffix=".auth.json"))
+    creds.write_text(raw)
+    try:
+        _, err = run_cmd(["opencode", "auth", "import", "--standalone", str(creds)],
+                         60, env=env)
+    finally:
+        creds.unlink()
+    if err:
+        raise RuntimeError(f"opencode auth import failed: {err}")
+    return env
+
+
+def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
+    cmd = ["opencode", "run", "--standalone", "--format", "json",
+           "--agent", agent, "--model", model, prompt]
+    raw, err = run_cmd(cmd, timeout, cwd=cwd, env=opencode_env(workroot))
+    texts = []
+    for line in raw.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        part = event.get("part") or {}
+        if event.get("type") == "text" and part.get("type") == "text":
+            texts.append(part.get("text", ""))
+    return "\n".join(texts), err
+
+
+def opencode_review(skill_text, case, model, timeout, workroot):
+    ws = stage_case(case, workroot)
+    agent = "eval-reviewer-bash" if case["skill"] == "product-style" else "eval-reviewer"
+    return opencode_call(review_prompt(case, skill_text, inline_skill=True),
+                         model, agent, timeout, workroot, cwd=ws)
+
+
 def review(backend, skill_text, case, model, reasoning, timeout, workroot):
     if backend == "codex":
         return codex_review(skill_text, case, model, reasoning, timeout, workroot)
+    if backend == "opencode":
+        return opencode_review(skill_text, case, model, timeout, workroot)
     return pi_review(skill_text, case, model, timeout, workroot)
 
 
@@ -257,6 +332,8 @@ Review:
     if backend == "codex":
         prompt += "\nReply directly without using tools."
         raw, err = codex_call(prompt, model, reasoning, timeout, workroot)
+    elif backend == "opencode":
+        raw, err = opencode_call(prompt, model, "eval-judge", timeout, workroot)
     else:
         cmd = ["pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
                "--no-tools"]
@@ -301,10 +378,10 @@ def main():
     skills = ("code-style", "product-style")
     ap.add_argument("--skill", choices=skills, help="suite (defaults to the saved run's suite or code-style)")
     ap.add_argument("--case", help="run cases whose id contains this substring")
-    ap.add_argument("--backend", choices=["pi", "codex"], default="pi",
+    ap.add_argument("--backend", choices=["pi", "codex", "opencode"], default="pi",
                     help="review engine (default pi)")
     ap.add_argument("--model", help="review model; default per backend")
-    ap.add_argument("--judge-backend", choices=["pi", "codex"], default="pi",
+    ap.add_argument("--judge-backend", choices=["pi", "codex", "opencode"], default="pi",
                     help="judge engine (default pi)")
     ap.add_argument("--judge-model", help="judge model; default per judge backend")
     ap.add_argument("--reasoning", default="medium",
