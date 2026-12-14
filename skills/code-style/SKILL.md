@@ -74,13 +74,20 @@ only after all applicable checks pass. For product findings, tie each finding
 to an observable effect and state any part of the workflow you could not
 verify.
 
-Report each finding in this format:
+Number every finding starting at 1 and report each in this format:
 
 ```text
-<location>
+<number>. <location>
 规则：<the violated rule under Rules>
 说明：<what it violates, quoting the code, behavior, label, or message>
+root cause: finding <number> — <how that finding causes this problem>
 ```
+
+Include the `root cause:` line only when another finding causes this problem.
+Report that causing finding as its own numbered finding, reference its number,
+and explain how it causes the problem; a finding may itself have a root cause,
+forming a chain. If several findings cause the same problem, add one
+`root cause:` line per causing finding.
 
 Use `<file>:<line>` for code, configuration, and documentation findings and
 `<surface>:<where>` for product findings. Keep the explanation specific to the

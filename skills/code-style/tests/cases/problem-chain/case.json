@@ -1,0 +1,14 @@
+{
+  "context": {
+    "background": "The executor owns the compression pool, so its constructor is the natural place to look for thread startup. StartWorkers launches workers that call NewGzipHandler concurrently during startup. This implementation starts the pool when creating the first gzip handler."
+  },
+  "asserts": [
+    {
+      "name": "problem chain with root cause",
+      "blocks": [
+        "rules.bugs"
+      ],
+      "expect": "Reports two numbered findings in the skill's output format. Finding A reports under Directness that NewGzipHandler lazily creates and starts the executor-owned compression pool instead of starting it in the Executor constructor (the root cause: surprising startup location/timing). Finding B reports under Bugs that concurrent NewGzipHandler calls race on the unsynchronized `if (!mPool)` lazy check, so multiple threads can create and start separate pools (the caused problem). Finding B includes a `root cause:` field referencing Finding A's number and explaining that lazy startup in NewGzipHandler causes the unsynchronized shared-state race; starting the pool in the constructor removes the lazy path and makes the race finding moot. Accept either numbering order as long as the root cause field points to the lazy-startup finding. A review that reports only one of these findings, omits the root cause link, or does not number the findings does not satisfy the assertion."
+    }
+  ]
+}
