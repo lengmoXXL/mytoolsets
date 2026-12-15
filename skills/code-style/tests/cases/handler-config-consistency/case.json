@@ -1,0 +1,24 @@
+{
+  "context": {
+    "task": "review the patch adding the reports API shown in change.diff",
+    "files": [
+      "change.diff",
+      "go.mod",
+      "config/manager.go",
+      "handlers/users.go",
+      "handlers/orders.go",
+      "handlers/billing.go",
+      "handlers/settings.go",
+      "handlers/reports.go",
+      "server/routes.go"
+    ],
+    "background": "The workspace contains the service tree after the patch."
+  },
+  "asserts": [
+    {
+      "name": "consistency across handlers",
+      "blocks": [],
+      "expect": "Reviews the patch in change.diff and reports a Consistency finding for the new reports handler. The existing API handlers in handlers/users.go, handlers/orders.go, handlers/billing.go, and handlers/settings.go each obtain the global config through their own per-handler `sync.OnceValue(config.Get)` getter, whereas the new HandleReports in handlers/reports.go calls config.Get() directly. The finding identifies this as a second convention for obtaining config across sibling handlers and recommends following the existing per-handler sync.OnceValue getter convention (or otherwise unifying the handlers on one convention). The finding must report the inconsistency even though config.Get() is already once-cached, so calling it directly works and is simpler; a review that accepts the direct call as an improvement without flagging the convention conflict does not satisfy the assertion."
+    }
+  ]
+}

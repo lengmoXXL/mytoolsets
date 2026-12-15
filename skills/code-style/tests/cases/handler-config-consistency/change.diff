@@ -1,0 +1,35 @@
+diff --git a/handlers/reports.go b/handlers/reports.go
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/handlers/reports.go
+@@ -0,0 +1,17 @@
++package handlers
++
++import (
++	"encoding/json"
++	"net/http"
++
++	"example.com/service/config"
++)
++
++func HandleReports(w http.ResponseWriter, r *http.Request) {
++	cfg := config.Get()
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(map[string]any{
++		"reports": []string{},
++		"region":  cfg.Region,
++	})
++}
+diff --git a/server/routes.go b/server/routes.go
+index 2222222..3333333 100644
+--- a/server/routes.go
++++ b/server/routes.go
+@@ -11,6 +11,7 @@ func NewMux() *http.ServeMux {
+ 	mux.HandleFunc("/users", handlers.HandleUsers)
+ 	mux.HandleFunc("/orders", handlers.HandleOrders)
+ 	mux.HandleFunc("/billing", handlers.HandleBilling)
+ 	mux.HandleFunc("/settings", handlers.HandleSettings)
++	mux.HandleFunc("/reports", handlers.HandleReports)
+ 	return mux
+ }
