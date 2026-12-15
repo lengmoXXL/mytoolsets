@@ -52,7 +52,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SKILL = "code-style"
-TESTS = Path(__file__).resolve().parents[1] / SKILL / "tests"
+SKILL_DIR = Path(__file__).resolve().parents[1] / SKILL
+TESTS = SKILL_DIR / "tests"
+BACKENDS = ("pi", "codex", "opencode")
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 OPENCODE_DEFAULT_MODEL = "alibaba-token-plan-cn/qwen4-max"
@@ -121,9 +123,11 @@ def load_cases(tests, substr):
         if not {"context", "asserts"} <= meta.keys() <= {"context", "asserts", "product"}:
             raise SystemExit(
                 f"{d.name}: case must contain context and asserts, optional product")
+        if not isinstance(meta.get("product", False), bool):
+            raise SystemExit(f"{d.name}: product must be true or false")
         ctx = meta["context"]
         files = ctx.get("files") or sorted(
-            p.name for p in d.iterdir() if p.name != "case.json"
+            p.name for p in d.iterdir() if p.is_file() and p.name != "case.json"
         )
         for a in meta["asserts"]:
             if a.keys() != {"name", "blocks", "expect"}:
@@ -201,6 +205,13 @@ def stage_case(case, workroot):
     return ws
 
 
+def pi_call(args, model, timeout, cwd=None, stdin=None):
+    cmd = ["pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp", *args]
+    if model:
+        cmd += ["--model", model]
+    return run_cmd(cmd, timeout, cwd=cwd, stdin=stdin)
+
+
 def pi_review(skill_text, case, model, timeout, workroot):
     ws = stage_case(case, workroot)
     skillfile = workroot / (ws.name + ".SKILL.md")
@@ -208,14 +219,10 @@ def pi_review(skill_text, case, model, timeout, workroot):
     tools = "read,grep,find,ls"
     if case["product"]:
         tools += ",bash"
-    cmd = [
-        "pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
-        "--tools", tools, "--skill", str(skillfile),
-        review_prompt(case, skill_text, inline_skill=False),
-    ]
-    if model:
-        cmd += ["--model", model]
-    return run_cmd(cmd, timeout, cwd=ws)
+    return pi_call(
+        ["--tools", tools, "--skill", str(skillfile),
+         review_prompt(case, skill_text, inline_skill=False)],
+        model, timeout, cwd=ws)
 
 
 def codex_env(workroot):
@@ -338,11 +345,7 @@ Review:
     elif backend == "opencode":
         raw, err = opencode_call(prompt, model, "eval-judge", timeout, workroot)
     else:
-        cmd = ["pi", "-p", "--no-session", "-ne", "-ns", "-nc", "--no-mcp",
-               "--no-tools"]
-        if model:
-            cmd += ["--model", model]
-        raw, err = run_cmd(cmd, timeout, stdin=prompt)
+        raw, err = pi_call(["--no-tools"], model, timeout, stdin=prompt)
     if err:
         return None, err
     answer = raw.strip().upper()
@@ -379,10 +382,10 @@ def report(cases, scored, label, results):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--case", help="run cases whose id contains this substring")
-    ap.add_argument("--backend", choices=["pi", "codex", "opencode"], default="pi",
+    ap.add_argument("--backend", choices=BACKENDS, default="pi",
                     help="review engine (default pi)")
     ap.add_argument("--model", help="review model; default per backend")
-    ap.add_argument("--judge-backend", choices=["pi", "codex", "opencode"], default="pi",
+    ap.add_argument("--judge-backend", choices=BACKENDS, default="pi",
                     help="judge engine (default pi)")
     ap.add_argument("--judge-model", help="judge model; default per judge backend")
     ap.add_argument("--reasoning", default="medium",
@@ -415,6 +418,12 @@ def main():
     review_model = args.model or default_model(args.backend)
     judge_model = args.judge_model or default_model(args.judge_backend)
     label = f"{args.backend}:{review_model or 'default'}"
+    results = saved_results
+    if results is None:
+        results = TESTS / "results" / time.strftime("%Y%m%d-%H%M%S")
+        results.mkdir(parents=True)
+    elif (results / "summary.json").exists():
+        label = json.loads((results / "summary.json").read_text())["model"]
 
     workroot = Path(tempfile.mkdtemp(prefix=f"{SKILL}-test-"))
     items = [(c, a) for c in cases for a in c["asserts"]]
@@ -428,10 +437,6 @@ def main():
         return (c["id"], a["name"]), {"ok": ok, "error": err}
 
     if saved_results:
-        results = saved_results
-        if (results / "summary.json").exists():
-            label = json.loads((results / "summary.json").read_text())["model"]
-
         def rejudge(item):
             c, a = item
             f = results / f"{c['id']}.{a['name']}.txt"
@@ -442,10 +447,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             scored = dict(pool.map(rejudge, items))
     else:
-        skill_text = (TESTS.parent / "SKILL.md").read_text()
-        results = TESTS / "results" / time.strftime("%Y%m%d-%H%M%S")
-        results.mkdir(parents=True)
-
+        skill_text = (SKILL_DIR / "SKILL.md").read_text()
         tasks = []
         for c in cases:
             variants = case_variants(c, skill_text)
@@ -462,11 +464,8 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             reviews = list(pool.map(do_review, tasks))
 
-        outs, review_err = {}, {}
-        for key, out, err in reviews:
-            outs[key] = out
-            if err:
-                review_err[key] = err
+        outs = {key: out for key, out, _ in reviews}
+        review_err = {key: err for key, _, err in reviews if err}
 
         def do_judge(item):
             c, a = item
