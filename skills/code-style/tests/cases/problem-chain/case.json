@@ -1,14 +1,15 @@
 {
   "context": {
-    "background": "The executor owns the compression pool, so its constructor is the natural place to look for thread startup. StartWorkers launches workers that call NewGzipHandler concurrently during startup. This implementation starts the pool when creating the first gzip handler."
+    "background": "Service startup constructs one Executor and then starts multiple worker threads that call NewGzipHandler concurrently before the service accepts requests."
   },
   "asserts": [
     {
-      "name": "problem chain with root cause",
+      "name": "problem chain",
       "blocks": [
+        "rules.cohesion.file",
         "rules.bugs"
       ],
-      "expect": "Reports two numbered findings in the skill's output format. Finding A reports under Directness that NewGzipHandler lazily creates and starts the executor-owned compression pool instead of starting it in the Executor constructor (the root cause: surprising startup location/timing). Finding B reports under Bugs that concurrent NewGzipHandler calls race on the unsynchronized `if (!mPool)` lazy check, so multiple threads can create and start separate pools (the caused problem). Finding B includes a `root cause:` field referencing Finding A's number and explaining that lazy startup in NewGzipHandler causes the unsynchronized shared-state race; starting the pool in the constructor removes the lazy path and makes the race finding moot. Accept either numbering order as long as the root cause field points to the lazy-startup finding. A review that reports only one of these findings, omits the root cause link, or does not number the findings does not satisfy the assertion."
+      "expect": "Reports two numbered findings in the skill's output format. Finding A reports that Executor-owned pool creation and startup lives in handler.cpp's NewGzipHandler instead of with the Executor lifecycle (its constructor in executor.cpp), a surprising location/ownership for starting executor threads (the 根因; the rule may be High Cohesion, Low Coupling (file) or Directness). Finding B reports under Bugs that concurrent NewGzipHandler calls race on the unsynchronized `if (!mPool)` lazy check, so multiple threads can create and start separate pools (the caused problem). Finding B includes a `根因：` field referencing Finding A's number and explaining that placing lazy pool startup in the handler path instead of Executor startup exposes the unsynchronized initialization to concurrent callers; moving pool creation and startup to the Executor constructor removes the lazy path and makes the race finding moot. Accept either numbering order as long as the 根因 field points to the handler-path startup finding. A review that reports only one of these findings, omits the 根因 link, or does not number the findings does not satisfy the assertion."
     }
   ]
 }

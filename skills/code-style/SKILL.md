@@ -80,14 +80,15 @@ Number every finding starting at 1 and report each in this format:
 <number>. <location>
 规则：<the violated rule under Rules>
 说明：<what it violates, quoting the code, behavior, label, or message>
-root cause: finding <number> — <how that finding causes this problem>
+根因：finding <number> — <how that finding causes this problem>
 ```
 
-Include the `root cause:` line only when another finding causes this problem.
-Report that causing finding as its own numbered finding, reference its number,
-and explain how it causes the problem; a finding may itself have a root cause,
-forming a chain. If several findings cause the same problem, add one
-`root cause:` line per causing finding.
+Include the `根因：` line only when another finding causes this problem, and
+omit it otherwise. Report that causing finding as its own numbered finding,
+reference its number,
+and explain how it causes the problem; a finding may itself be caused by
+another finding, forming a chain. If several findings cause the same problem,
+add one `根因：` line per causing finding.
 
 Use `<file>:<line>` for code, configuration, and documentation findings and
 `<surface>:<where>` for product findings. Keep the explanation specific to the
