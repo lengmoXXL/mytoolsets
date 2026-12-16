@@ -107,8 +107,9 @@ export default {
       }
       ctx.notify(`已删除 ${target.path}${target.branch ? `（分支 ${target.branch}）` : ''}`);
     },
-    // code-report 的 caption 跳转，与 nvim caption_jump.lua 同逻辑：caption 在代码块下方（`> path:start-end`），
-    // 光标在 caption 行或块内时跳到引用处（块内第 N 行 -> start+N-1），路径相对报告所在目录。
+    // 旧版 code-report caption 跳转（新报告用 Markdown 链接点击跳转）；与 nvim caption_jump.lua 同逻辑：
+    // caption 在代码块下方（`> path:start-end`），光标在 caption 行或块内时跳到引用处
+    // （块内第 N 行 -> start+N-1），路径相对报告所在目录。
     'report.jump': async (ctx) => {
       const at = await ctx.request('editor', 'cursor') as { machine: Machine; path: string; line: number } | undefined;
       if (!at) return ctx.notify('编辑器里没有打开的文件');

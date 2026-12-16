@@ -1,53 +1,58 @@
 #!/usr/bin/env python3
-"""校验 code-report 里的代码块引用。
+"""校验 code-report 里的 Markdown 引用链接。
 
 用法: validate.py <report.md>
-caption 形如 > path:start-end 或 > path:line（> 引用独占一行，位于块下方，路径不加反引号）。
-带语言标注的 fenced block 缺 caption、caption 目标文件不存在、行号越界、
-或块内容与引用的源文件行不一致时，逐条列出并退出码 1。
+引用链接形如 [path:start-end](path#Lstart-Lend) 或 [path:line](path#Lline)。
+本地链接目标文件不存在、行号片段格式无效或行号越界时，逐条列出并退出码 1。
 """
 import os
 import re
 import sys
+from urllib.parse import unquote
 
-CAPTION = re.compile(r"`([^`\s]+):(\d+)(?:-(\d+))?`")
-CAPTION_LINE = re.compile(r"^\s*>\s*(\S+):(\d+)(?:-(\d+))?\s*$")
-FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*(\S*)")
+LINK_START = re.compile(r"(?<!!)\[[^\]]*\]\(\s*")
+LINE_FRAGMENT = re.compile(r"^L(\d+)(?:-L(\d+))?$")
 
 
-def caption_line_below(lines, idx):
-    for nxt in lines[idx + 1:]:
-        if nxt.strip():
-            return CAPTION_LINE.match(nxt)
-    return None
-
-def check_body(cap, body, base, problems):
-    path, start, end, report_line = cap
-    full = os.path.join(base, path)
-    if not os.path.isfile(full):
-        return  # caption 行已报告目标不存在
-    with open(full, encoding="utf-8", errors="replace") as f:
-        src = f.read().splitlines()
-    if start > end or end > len(src):
-        return  # caption 行已报告行号越界
-    cited = src[start - 1 : end]
-    if len(body) != len(cited):
-        problems.append(
-            (
-                report_line,
-                f"行数不一致: {path}:{start}-{end} 引用 {len(cited)} 行, 块内 {len(body)} 行",
-            )
-        )
-        return
-    for k, (block_line, src_line) in enumerate(zip(body, cited)):
-        if block_line != src_line:
-            problems.append(
-                (
-                    report_line,
-                    f"内容不一致: {path}:{start}-{end} 块内第 {k + 1} 行与源文件不符",
-                )
-            )
-            return
+def markdown_links(line):
+    for match in LINK_START.finditer(line):
+        pos = match.end()
+        if pos < len(line) and line[pos] == "<":
+            end = line.find(">", pos + 1)
+            if end < 0:
+                continue
+            target = line[pos + 1:end]
+            pos = end + 1
+        else:
+            start = pos
+            depth = 0
+            while pos < len(line):
+                ch = line[pos]
+                if ch == "\\" and pos + 1 < len(line):
+                    pos += 2
+                    continue
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif ch in " \t" and depth == 0:
+                    break
+                pos += 1
+            target = re.sub(r"\\([()])", r"\1", line[start:pos])
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+        if pos < len(line) and line[pos] in "\"'":
+            end = line.find(line[pos], pos + 1)
+            if end < 0:
+                continue
+            pos = end + 1
+            while pos < len(line) and line[pos] in " \t":
+                pos += 1
+        if pos >= len(line) or line[pos] != ")":
+            continue
+        yield target
 
 
 def main():
@@ -59,49 +64,38 @@ def main():
     with open(report, encoding="utf-8") as f:
         lines = f.read().splitlines()
 
-    in_block = False
-    body = []
-    lang = False
-    for i, line in enumerate(lines):
-        fence = FENCE.match(line)
-        if fence:
-            if not in_block:
-                lang = bool(fence.group(2))
-                body = []
-            else:
-                m = caption_line_below(lines, i)
-                if lang and not m:
-                    problems.append((i + 1, "代码块缺少 caption"))
-                if m:
-                    cap = (m.group(1), int(m.group(2)), int(m.group(3) or m.group(2)), i + 1)
-                    check_body(cap, body, base, problems)
-            in_block = not in_block
-            continue
-        if in_block:
-            body.append(line)
-            continue
-        cm = CAPTION_LINE.match(line)
-        cites = [(cm.group(1), cm.group(2), cm.group(3))] if cm else CAPTION.findall(line)
-        for path, start, end in cites:
-            if "://" in path:
+    for i, line in enumerate(lines, 1):
+        for target in markdown_links(line):
+            if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith("#"):
                 continue
-            start, end = int(start), int(end or start)
+            path, _, fragment = target.partition("#")
+            path = unquote(path)
+            if not path:
+                continue
             full = os.path.join(base, path)
             if not os.path.isfile(full):
-                problems.append((i + 1, f"目标不存在: {path}"))
+                problems.append((i, f"目标不存在: {path}"))
                 continue
+            if not fragment or not fragment.startswith("L"):
+                continue
+            m = LINE_FRAGMENT.match(fragment)
+            if not m:
+                problems.append((i, f"行号格式无效: {target}"))
+                continue
+            start = int(m.group(1))
+            end = int(m.group(2) or start)
             with open(full, encoding="utf-8", errors="replace") as f:
                 total = sum(1 for _ in f)
-            if start > end or end > total:
+            if start < 1 or start > end or end > total:
                 problems.append(
-                    (i + 1, f"行号越界: {path}:{start}-{end} (文件共 {total} 行)")
+                    (i, f"行号越界: {path}:{start}-{end} (文件共 {total} 行)")
                 )
 
     for line_no, msg in problems:
         print(f"{report}:{line_no}: {msg}")
     if problems:
         sys.exit(1)
-    print(f"OK: 全部代码块引用有效 ({report})")
+    print(f"OK: 全部代码引用有效 ({report})")
 
 
 if __name__ == "__main__":

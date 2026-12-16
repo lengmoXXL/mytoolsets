@@ -1,6 +1,6 @@
 ---
 name: code-report
-description: Analyze a codebase or module and produce a markdown report that cites code with verbatim fenced excerpts labeled by path and line. Use when asked to analyze code, explain a codebase, document a module, or generate a code analysis report.
+description: Analyze a codebase or module and produce a markdown report that cites code with markdown file links including line numbers. Use when asked to analyze code, explain a codebase, document a module, or generate a code analysis report.
 ---
 
 # Code Report
@@ -29,18 +29,18 @@ Confirm before writing:
 
 ## Citation rules
 
-Reports are read in Neovim with otter.nvim, where fenced excerpts carry a
-live LSP context. Follow them strictly:
+Reports are read in WangCai editor, where local markdown links open the
+referenced file at the cited line. Follow them strictly:
 
-- Every claim about code cites it with a fenced block quoting the exact
-  lines, labeled by a caption below the block, wrapped in a blockquote:
-  `> src/server.ts:42-58`. `gd` in the block jumps to the cited lines.
-- Quote verbatim with the real language tag (`ts`, `lua`, ...); never
-  reformat. Code lines are exempt from the 80-character wrap rule.
-- Trim excerpts to the lines that matter for the claim.
-- Captions are paths relative to the report file's location.
+- Every claim about code cites it with a markdown link whose target is the
+  path relative to the report file plus a `#L` line fragment:
+  `[src/server.ts:42](src/server.ts#L42)` or
+  `[src/server.ts:42-58](src/server.ts#L42-L58)`.
+- Do not paste code excerpts or fenced code blocks; cite code with links only.
+- Use `#L<line>` for one line and `#L<start>-L<end>` for a range; a range
+  link jumps to its start line.
 - Read the file before citing it; line numbers must be exact at writing time.
-- Captions drift when code changes — if the codebase is moving, note the
+- Citations drift when code changes — if the codebase is moving, note the
   commit or date in the report header.
 
 ## Output
