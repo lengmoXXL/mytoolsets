@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验 code-report 里的 Markdown 引用链接。
+"""校验 attention-report 里的 Markdown 引用链接。
 
 用法: validate.py <report.md>
 引用链接形如 [path:start-end](path#Lstart-Lend) 或 [path:line](path#Lline)。

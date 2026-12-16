@@ -70,7 +70,7 @@ configs/
 │   │   └── typos-lsp.sh
 │   └── skill/                  # skill 安装
 │       ├── archify.sh          # 画图 skill（固定 commit）+ ~/.agents/skills/archify
-│       ├── code-report.sh
+│       ├── attention-report.sh # 注意力报告 skill + ~/.agents/skills/attention-report（清理旧 code-report）
 │       ├── code-style.sh       # 代码/文档/产品体验检查 skill + ~/.agents/skills/code-style（卸载旧 product-style）
 │       ├── neovim-skill.sh
 │       └── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
@@ -138,7 +138,7 @@ configs/
 │       ├── init.ts
 │       └── local.ts
 ├── skills/
-│   ├── code-report/
+│   ├── attention-report/
 │   │   └── ...
 │   ├── code-style/
 │   │   └── ...
