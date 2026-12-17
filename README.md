@@ -47,6 +47,7 @@ configs/
 │   ├── tree-sitter.sh
 │   ├── uv.sh
 │   ├── wangcai-config.sh      # 旺财配置（init.ts 同步；local.ts 机器相关，缺失才生成）
+│   ├── webdav.sh              # rclone（固定版本 + sha256）+ webdavctl + 桌面共享目录与本地服务
 │   ├── zmux.sh                # zmux（GitHub Release 固定版本，sha256 校验）
 │   ├── compiler/               # 语言编译器/运行时
 │   │   ├── clang.sh
@@ -162,7 +163,8 @@ configs/
     ├── rime_userdict.py         # 管理 Rime 用户词典（rime_ice.userdb）：列出（--limit/--offset 分页）、按拼音查询、导出、增删与词频；操作时自动退出并重启 Squirrel
     ├── secrets.sh               # 同步 provider API keys
     ├── style-check.sh
-    └── tcc-reset.sh             # 清除 App 的 TCC 授权记录并引导重加（adhoc 签名重建后 csreq 失配时用）
+    ├── tcc-reset.sh             # 清除 App 的 TCC 授权记录并引导重加（adhoc 签名重建后 csreq 失配时用）
+    └── webdavctl.sh             # 管理本地 WebDAV 服务（start/stop/restart/status/url）
 ```
 
 ## install 脚本约束
