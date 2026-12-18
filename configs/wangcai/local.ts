@@ -8,6 +8,7 @@ export default {
       PATH: '$HOME/.local/bin:$PATH',
       RUSTUP_HOME: '$HOME/.local/rust/rustup',
       CARGO_HOME: '$HOME/.local/rust',
+      FORCE_HYPERLINK: '1',
     } },
     // clashctl 的代理：VM 上的 codex app-server 出网要用。
     { name: 'VM149', host: 'vm149', env: {
