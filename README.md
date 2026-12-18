@@ -163,7 +163,7 @@ configs/
     ├── rime_userdict.py         # 管理 Rime 用户词典（rime_ice.userdb）：列出（--limit/--offset 分页）、按拼音查询、导出、增删与词频；操作时自动退出并重启 Squirrel
     ├── secrets.sh               # 同步 provider API keys
     ├── style-check.sh
-    ├── tcc-reset.sh             # 清除 App 的 TCC 授权记录并引导重加（adhoc 签名重建后 csreq 失配时用）
+    ├── tcc-reset.sh             # TCC 授权同步（App 更新时清旧记录，逐项检查/申请权限，可重复执行）
     └── webdavctl.sh             # 管理本地 WebDAV 服务（start/stop/restart/status/url）
 ```
 
