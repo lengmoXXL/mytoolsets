@@ -62,7 +62,7 @@ from pathlib import Path
 SKILLS_DIR = Path(__file__).resolve().parents[1]
 SKILL_RESOURCES = {
     "code-style": (),
-    "attention-report": ("components.md", "diagrams.md", "notebook.css"),
+    "attention-report": ("components.md", "diagrams.md", "notebook.css", "outline.js"),
 }
 BACKENDS = ("pi", "codex", "opencode")
 REAL_HOME = Path.home()

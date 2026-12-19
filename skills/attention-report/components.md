@@ -29,6 +29,10 @@ lists what each element looks like.
 Every `<h2>` and `<h3>` takes an `id`, and the outline lists them in the same
 order, so its numbers match the heading numbers.
 
+Set the outline's `aria-label` in the report's language. `outline.js` uses
+it to label the divider, which readers can drag or move with the left and
+right arrow keys. On narrow screens the outline sits above the text.
+
 ```html
 <nav class="outline" aria-label="Outline">
   <ol>

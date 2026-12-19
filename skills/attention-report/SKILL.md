@@ -36,9 +36,10 @@ description: Turn source material or an existing draft into a focused, self-cont
   stands on its own. Use prose for what the diagram cannot convey.
 - **Code.** Keep code excerpts short. State the commit and link each code
   claim to the exact lines in the remote repository at that commit.
-- **HTML.** Deliver one self-contained file with `notebook.css` copied
-  verbatim into `<style>`. Follow `components.md` for the outline and
-  content elements and `diagrams.md` for inline SVG.
+- **HTML.** Deliver one self-contained file. Copy `notebook.css` verbatim
+  into `<style>` in `<head>` and `outline.js` verbatim into `<script>` just
+  before `</body>`. Follow `components.md` for the outline and content
+  elements and `diagrams.md` for inline SVG.
 
 ## Verify
 

@@ -18,6 +18,7 @@
   --mark: #fdf1b8;
   --gap: 1.5rem;
   --outline: 14rem;
+  --half-divider: .5rem;
   --code: 10px;
 }
 .s1 { --series: var(--accent); }
@@ -42,11 +43,35 @@ nav.outline {
   position: fixed;
   inset: 0 auto 0 0;
   width: var(--outline);
-  padding: var(--gap) 1rem;
+  padding: var(--gap) .5rem var(--gap) 1rem;
   line-height: 1.9;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   background: var(--paper);
-  border-right: 1px solid var(--rule);
+  /* Keep the scrollbar outside the divider's drag area. */
+  border-right: var(--half-divider) solid var(--paper);
+  box-shadow: 1px 0 var(--rule);
+}
+nav.outline + [role="separator"] {
+  position: fixed;
+  inset: 0 auto 0 calc(var(--outline) - var(--half-divider));
+  z-index: 1;
+  width: calc(2 * var(--half-divider));
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+nav.outline + [role="separator"]::before {
+  content: "";
+  width: 4px;
+  height: 2.5rem;
+  border-radius: 2px;
+  background: var(--rule);
+}
+nav.outline + [role="separator"]:is(:hover, :active, :focus-visible)::before {
+  background: var(--accent);
 }
 nav.outline ol { padding: 0; list-style: none; counter-reset: item; }
 nav.outline ol ol { padding-left: .5rem; }
@@ -104,7 +129,8 @@ marker path { fill: currentColor; }
 .legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
 
 @media (max-width: 56rem) {
-  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-right: 0; border-bottom: 1px solid var(--rule); }
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-right: 0; box-shadow: none; border-bottom: 1px solid var(--rule); }
+  nav.outline + [role="separator"] { display: none; }
   body { padding-left: 3rem; }
 }
 </style>
@@ -206,5 +232,52 @@ marker path { fill: currentColor; }
   </tbody>
 </table>
 </main>
+<script>(() => {
+  const outline = document.querySelector("nav.outline");
+  if (!outline) return;
+
+  const root = document.documentElement;
+  const min = 144;
+  const divider = document.createElement("div");
+  divider.tabIndex = 0;
+  divider.role = "separator";
+  divider.ariaOrientation = "vertical";
+  divider.ariaLabel = outline.ariaLabel;
+  divider.ariaValueMin = min;
+  outline.after(divider);
+
+  let preferredWidth;
+  function resize(width) {
+    if (!divider.offsetWidth) return;
+    const max = Math.floor(root.clientWidth * 0.45);
+    const requested = width ?? preferredWidth ?? outline.offsetWidth;
+    const size = Math.max(min, Math.min(max, Math.round(requested)));
+    if (width !== undefined) preferredWidth = size;
+    root.style.setProperty("--outline", size + "px");
+    divider.ariaValueMax = max;
+    divider.ariaValueNow = size;
+  }
+  window.addEventListener("resize", () => resize());
+  resize();
+
+  let offset;
+  divider.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    divider.focus();
+    offset = event.clientX - outline.offsetWidth;
+    divider.setPointerCapture(event.pointerId);
+  };
+  divider.onpointermove = event => {
+    if (!event.isPrimary || !divider.hasPointerCapture(event.pointerId)) return;
+    resize(event.clientX - offset);
+  };
+  divider.onkeydown = event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    resize(outline.offsetWidth + (event.key === "ArrowLeft" ? -16 : 16));
+  };
+})();
+</script>
 </body>
 </html>
