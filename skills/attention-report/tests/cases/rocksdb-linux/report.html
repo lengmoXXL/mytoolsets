@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RocksDB 怎么和 Linux 交互</title>
+<style>/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+
+:root {
+  --paper: #fbfaf3;
+  --rule: #d5dde6;
+  --ink: #2b303b;
+  --soft: #5d6675;
+  --accent: #2f5d9b;
+  --ok: #3d7a57;
+  --warn: #b7791f;
+  --bad: #b04a3f;
+  --mark: #fdf1b8;
+  --gap: 1.5rem;
+  --outline: 14rem;
+  --code: 10px;
+}
+.s1 { --series: var(--accent); }
+.s2 { --series: var(--ok); }
+.s3 { --series: var(--warn); }
+.s4 { --series: var(--bad); }
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  --side: max(3rem, calc((100% - var(--outline) - 64rem) / 2));
+  padding: var(--gap) var(--side) var(--gap) calc(var(--outline) + var(--side));
+  color: var(--ink);
+  font: 14px/1.8 "TsangerYunHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+  counter-reset: h2;
+}
+/* The hidden arrow-marker svg must not open a blank line above the title. */
+body > svg { display: block; }
+
+nav.outline {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--outline);
+  padding: var(--gap) 1rem;
+  line-height: 1.9;
+  overflow-y: auto;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+nav.outline ol { padding: 0; list-style: none; counter-reset: item; }
+nav.outline ol ol { padding-left: .5rem; }
+nav.outline li { position: relative; padding-left: 1em; counter-increment: item; }
+/* Only the arrow folds a section; the checkbox must not take clicks meant for the link. */
+nav.outline input { position: absolute; opacity: 0; pointer-events: none; }
+nav.outline label { position: absolute; left: 0; width: 1em; cursor: pointer; }
+nav.outline label::before { content: "\25B8"; }
+nav.outline input:checked + label::before { content: "\25BE"; }
+nav.outline input:focus-visible + label { outline: 2px solid var(--accent); }
+nav.outline input:not(:checked) ~ ol { display: none; }
+nav.outline a { display: block; color: var(--ink); text-decoration: none; }
+nav.outline a::before { content: counters(item, ".") " "; }
+nav.outline a:hover { color: var(--accent); text-decoration: underline; }
+
+h1, h2, h3, h4 { margin: var(--gap) 0 .5rem; line-height: 1.4; color: var(--ink); font-weight: 700; }
+h1 { margin-top: 0; font-size: 1.6rem; }
+h2 { font-size: 1.25rem; counter-increment: h2; counter-reset: h3; }
+h3 { font-size: 1.05rem; counter-increment: h3; }
+h2::before { content: counter(h2) " "; }
+h3::before { content: counter(h2) "." counter(h3) " "; }
+h2, h3 { scroll-margin-top: var(--gap); }
+
+:where(p, ul, ol, blockquote, pre) { margin: 0; }
+:where(p, ul, ol, blockquote, pre, table) + :where(p, ul, ol, blockquote, pre, table) { margin-top: .75rem; }
+ul, ol { padding-left: 1.5rem; }
+ul ul { list-style: circle; }
+ul ul ul { list-style: square; }
+a { color: var(--accent); text-decoration: underline dotted; }
+/* Code: monospace, two font sizes below the 14px body. */
+pre, code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--code); line-height: 1.6; }
+code { background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 0 .2em; }
+pre { padding: .75rem; border: 1px solid var(--rule); background: color-mix(in srgb, var(--accent) 5%, transparent); overflow-x: auto; }
+pre code { padding: 0; background: none; }
+mark { background: var(--mark); padding: 0 .15em; }
+blockquote { padding-left: .75rem; border-left: 3px solid var(--rule); color: var(--soft); }
+hr { margin: var(--gap) 0; border: 0; border-top: 1px solid var(--rule); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .25rem .6rem; border: 1px solid var(--rule); text-align: left; }
+th { font-weight: 700; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+
+figure { margin: var(--gap) auto; max-width: 48rem; }
+figure svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); color: var(--ink); }
+figcaption { color: var(--soft); font-size: .9em; }
+
+.node rect, .node circle { fill: var(--paper); stroke: currentColor; }
+.node text, .label { fill: currentColor; font-size: 13px; text-anchor: middle; dominant-baseline: middle; }
+.edge { fill: none; stroke: currentColor; }
+.bar { fill: var(--series, var(--accent)); }
+.line { fill: none; stroke: var(--series, var(--accent)); stroke-width: 2; }
+marker path { fill: currentColor; }
+.legend { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0 0; font-size: .875em; color: var(--soft); }
+.legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
+
+@media (max-width: 56rem) {
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-right: 0; border-bottom: 1px solid var(--rule); }
+  body { padding-left: 3rem; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker>
+</defs></svg>
+<nav class="outline" aria-label="目录">
+  <ol>
+    <li><a href="#read">查一个键，何时需要读盘</a></li>
+    <li><a href="#write">写入成功，数据到了哪里</a></li>
+    <li><a href="#background">文件锁与后台任务</a></li>
+  </ol>
+</nav>
+<main>
+<h1>RocksDB 与 Linux 的分工</h1>
+<p><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/examples/simple_example.cc#L28-L48" title="examples/simple_example.cc · 28–48">RocksDB 运行在应用进程里</a>。<strong>RocksDB 决定去哪里找键、怎样组织文件。Linux 通过系统调用接收读写请求，管理文件页缓存并与存储设备交互。</strong></p>
+<p>以下以 Linux 本地文件系统和默认缓冲读写为例。RocksDB <a href="https://github.com/meta/rocksdb/commit/ea313605367281013c2c81158069e88411516357">ea313605</a> 默认使用 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/fs_posix.cc#L1480-L1486" title="env/fs_posix.cc · 1480–1486">POSIX（可移植操作系统接口）</a>读写文件。<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L1160-L1177" title="include/rocksdb/options.h · 1160–1177">从文件读取数据块</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/fs_posix.cc#L1019-L1024" title="env/fs_posix.cc · 1019–1024">写入日志</a>和<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L1216-L1220" title="include/rocksdb/options.h · 1216–1220">后台写入数据文件</a>通常都经过 <a href="https://docs.kernel.org/mm/page_cache.html">Linux 页缓存</a>。</p>
+
+<h2 id="read">查一个键，何时需要读盘</h2>
+<p>以<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/table/block_based/block_based_table_reader_sync_and_async.h#L594-L598" title="table/block_based/block_based_table_reader_sync_and_async.h · 594–598">同步点查（Get）</a>为例，假设索引已在内存中，RocksDB 只使用<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/table.h#L380-L394" title="include/rocksdb/table.h · 380–394">默认的一级块缓存</a>。读取有序数据文件（SST）时，RocksDB 通过 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L775-L794" title="env/io_posix.cc · 775–794">pread（按偏移量读文件）</a>告诉 Linux <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/table/block_fetcher_sync_and_async.h#L84-L90" title="table/block_fetcher_sync_and_async.h · 84–90">从哪里读、读多少字节</a>。</p>
+<figure>
+<svg viewBox="0 0 600 306" role="img" aria-label="同步点查已有的键，采用默认缓冲读，索引在内存中，只看一个目标块。内存表命中就返回值。否则 RocksDB 用索引定位 SST 数据块，查一级块缓存。未命中时调用 pread。Linux 从页缓存提供文件字节，所需页缺失时可能要读盘。RocksDB 在块内查找键并返回值。">
+  <path class="line s1" d="M12 13V137"/>
+  <text class="label" x="62" y="60">RocksDB</text>
+  <text class="label" x="62" y="81">应用进程</text>
+  <path class="line s2" d="M12 185V293"/>
+  <text class="label" x="62" y="227">Linux</text>
+  <text class="label" x="62" y="248">内核</text>
+
+  <g class="node"><rect x="116" y="12" width="187" height="41" rx="5"/><text x="209.5" y="32.5">Get（查询）先查内存表</text></g>
+  <path class="edge" d="M304 32.5H406" marker-end="url(#arrow)"/>
+  <text class="label" x="355" y="20">找到值</text>
+  <g class="node"><rect x="408" y="12" width="179" height="41" rx="5"/><text x="497.5" y="32.5">向应用返回值</text></g>
+  <path class="edge" d="M209.5 54V95" marker-end="url(#arrow)"/>
+  <text class="label" x="314" y="75">需查 SST，索引定位数据块</text>
+
+  <g class="node"><rect x="116" y="97" width="187" height="41" rx="5"/><text x="209.5" y="117.5">查一级块缓存</text></g>
+  <path class="edge" d="M304 117.5H406" marker-end="url(#arrow)"/>
+  <text class="label" x="355" y="105">命中</text>
+  <g class="node"><rect x="408" y="97" width="179" height="41" rx="5"/><text x="497.5" y="117.5">从数据块里查找键</text></g>
+  <path class="edge" d="M497.5 96V55" marker-end="url(#arrow)"/>
+
+  <path class="edge" d="M209.5 139V182" marker-end="url(#arrow)"/>
+  <text class="label" x="331" y="161">未命中，调用 pread 按偏移量读</text>
+  <path class="edge" d="M497.5 183V140" marker-end="url(#arrow)"/>
+  <g class="node"><rect x="116" y="184" width="187" height="41" rx="5"/><text x="209.5" y="204.5">在页缓存里找文件页</text></g>
+  <path class="edge" d="M304 204.5H406" marker-end="url(#arrow)"/>
+  <text class="label" x="355" y="192">全部命中</text>
+  <g class="node"><rect x="408" y="184" width="179" height="41" rx="5"/><text x="497.5" y="204.5">返回文件字节</text></g>
+  <path class="edge" d="M209.5 226V251" marker-end="url(#arrow)"/>
+  <text class="label" x="259" y="239">有页缺失</text>
+  <g class="node"><rect x="116" y="253" width="187" height="41" rx="5"/><text x="209.5" y="273.5">可能需要从存储设备读取</text></g>
+  <path class="edge" d="M304 273.5H497.5V227" marker-end="url(#arrow)"/>
+</svg>
+<figcaption>查询已有的键，采用默认缓冲读。图中只看<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_sync_and_async.h#L372-L401" title="db/db_impl/db_impl_sync_and_async.h · 372–401">内存表</a>和<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/docs/components/read_flow/05_sst_file_lookup.md#L50-L54" title="docs/components/read_flow/05_sst_file_lookup.md · 50–54">索引定位的一个数据块</a>，<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/table/block_based/block_based_table_reader_sync_and_async.h#L89-L123" title="table/block_based/block_based_table_reader_sync_and_async.h · 89–123">一级块缓存未命中</a>时才读文件。</figcaption>
+</figure>
+<p><strong>调用 pread 也未必需要读盘。</strong>Linux 页缓存保存文件字节。如果数据块在文件中经过压缩，即使所需的页全部命中，RocksDB 通常仍要<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/table/block_fetcher_sync_and_async.h#L191-L198" title="table/block_fetcher_sync_and_async.h · 191–198">解压</a>。若直接命中 RocksDB 的<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/docs/components/read_flow/06_block_cache.md#L9" title="docs/components/read_flow/06_block_cache.md · 9">一级块缓存</a>，拿到的就是未压缩的数据块。</p>
+
+<h2 id="write">写入成功，数据到了哪里</h2>
+<figure>
+<svg viewBox="0 0 600 272" role="img" aria-label="Put 写入时，RocksDB 用 write 将预写日志追加到文件。Linux 接收日志后，默认路径更新内存表即可返回成功。开启同步写后，RocksDB 用 fdatasync 同步日志数据，必要时再单独同步日志所在目录。同步成功后才更新内存表并返回。">
+  <path class="line s1" d="M12 33H222"/>
+  <text class="label" x="117" y="18">RocksDB · 应用进程</text>
+  <path class="line s2" d="M378 33H588"/>
+  <text class="label" x="483" y="18">Linux · 内核</text>
+  <g class="node"><rect x="12" y="46" width="210" height="42" rx="5"/><text x="117" y="67">Put（写入）生成日志记录</text></g>
+  <path class="edge" d="M223 67H376" marker-end="url(#arrow)"/>
+  <text class="label" x="300" y="54">write（写文件）</text>
+  <g class="node"><rect x="378" y="46" width="210" height="42" rx="5"/><text x="483" y="67">预写日志（WAL）进入页缓存</text></g>
+  <path class="edge" d="M483 89V131H224" marker-end="url(#arrow)"/>
+  <text class="label" x="300" y="118">write 成功返回</text>
+
+  <g class="node"><rect x="12" y="110" width="210" height="42" rx="5"/><text x="117" y="131">是否等待日志同步？</text></g>
+  <path class="edge" d="M64 153V216" marker-end="url(#arrow)"/>
+  <text class="label" x="117" y="184">默认不等</text>
+  <path class="edge" d="M198 153V179H376" marker-end="url(#arrow)"/>
+  <text class="label" x="290" y="166">同步写（sync=true）</text>
+  <g class="node"><rect x="378" y="158" width="210" height="42" rx="5"/><text x="483" y="179">同步日志，必要时同步目录</text></g>
+  <path class="edge" d="M483 201V239H224" marker-end="url(#arrow)"/>
+  <text class="label" x="300" y="226">同步成功返回</text>
+  <g class="node"><rect x="12" y="218" width="210" height="42" rx="5"/><text x="117" y="239">更新内存表，Put 返回成功</text></g>
+</svg>
+<figcaption>RocksDB 默认<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L2724-L2730" title="include/rocksdb/options.h · 2724–2730">启用 WAL</a> 并<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L1593-L1596" title="include/rocksdb/options.h · 1593–1596">自动写出日志</a>。写入顺序为<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1390-L1400" title="db/db_impl/db_impl_write.cc · 1390–1400">写日志</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2421-L2458" title="db/db_impl/db_impl_write.cc · 2421–2458">按需同步</a>和<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1479-L1491" title="db/db_impl/db_impl_write.cc · 1479–1491">更新内存表</a>。</figcaption>
+</figure>
+<p>本例中，RocksDB <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/log_writer.cc#L348-L356" title="db/log_writer.cc · 348–356">追加日志记录</a>，<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/log_writer.cc#L177-L181" title="db/log_writer.cc · 177–181">写出</a>时通过 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L1719-L1730" title="env/io_posix.cc · 1719–1730">POSIX 文件接口</a>调用 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L138-L157" title="env/io_posix.cc · 138–157">write</a>，把数据交给内核。<a href="https://docs.kernel.org/admin-guide/sysctl/vm.html#dirty-writeback-centisecs">内核可以稍后再把日志写回磁盘</a>，所以<strong>默认写入返回成功后，<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L2711-L2719" title="include/rocksdb/options.h · 2711–2719">突然断电仍可能丢失最近的写入</a>。</strong></p>
+<p>开启<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L2705-L2722" title="include/rocksdb/options.h · 2705–2722">同步写</a>后，RocksDB <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L857-L865" title="include/rocksdb/options.h · 857–865">默认调用</a> <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L1826-L1838" title="env/io_posix.cc · 1826–1838">fdatasync</a>（同步文件数据），等待 Linux <a href="https://man7.org/linux/man-pages/man2/fsync.2.html">把日志数据和必要的文件元数据写入设备</a>。必要时，RocksDB 还会<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2466-L2473" title="db/db_impl/db_impl_write.cc · 2466–2473">单独同步 WAL 所在目录</a>。</p>
+<p>如果<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/options.h#L2711-L2719" title="include/rocksdb/options.h · 2711–2719">只有应用进程崩溃</a>，重新打开数据库时，RocksDB 可以<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_open.cc#L1681-L1697" title="db/db_impl/db_impl_open.cc · 1681–1697">重放日志，重建内存表</a>，<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/docs/components/write_flow/09_crash_recovery.md#L5-L7" title="docs/components/write_flow/09_crash_recovery.md · 5–7">恢复尚未刷入 SST 的写入</a>。</p>
+
+<h2 id="background">文件锁与后台任务</h2>
+<p>即使应用暂时没有读写请求，RocksDB 也可能在后台整理文件。RocksDB 通过 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/env_posix.cc#L424-L430" title="env/env_posix.cc · 424–430">Env（运行环境）</a>把任务交给<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/env_posix.cc#L442-L446" title="env/env_posix.cc · 442–446">线程池</a>，<a href="https://man7.org/linux/man-pages/man7/sched.7.html">Linux 调度器</a>决定各线程何时运行。</p>
+<table>
+  <thead><tr><th scope="col">场景</th><th scope="col">RocksDB</th><th scope="col">Linux</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_open.cc#L454-L465" title="db/db_impl/db_impl_open.cc · 454–465">打开数据库</a></th><td>以读写方式打开时，调用 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/fs_posix.cc#L185-L196" title="env/fs_posix.cc · 185–196">fcntl</a>（文件控制系统调用），给 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/file/filename.cc#L182" title="file/filename.cc · 182">LOCK 文件</a><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/fs_posix.cc#L888-L899" title="env/fs_posix.cc · 888–899">加独占锁</a>。</td><td>若其他进程已持锁，内核就<a href="https://man7.org/linux/man-pages/man2/fcntl_locking.2.html">拒绝加锁</a>，打开失败。</td></tr>
+    <tr><th scope="row"><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_compaction_flush.cc#L3691-L3697" title="db/db_impl/db_impl_compaction_flush.cc · 3691–3697">后台刷表</a></th><td>把<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/flush_job.cc#L946-L954" title="db/flush_job.cc · 946–954">内存表</a>中的<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/builder.cc#L295-L299" title="db/builder.cc · 295–299">键值记录</a>写成<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/flush_job.cc#L1059-L1068" title="db/flush_job.cc · 1059–1068">新的 SST 文件</a>。</td><td>按请求<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/builder.cc#L181-L189" title="db/builder.cc · 181–189">创建</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/table/block_based/block_based_table_builder.cc#L3040-L3047" title="table/block_based/block_based_table_builder.cc · 3040–3047">写入</a>并<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/builder.cc#L449-L460" title="db/builder.cc · 449–460">同步</a>新文件。</td></tr>
+    <tr><th scope="row"><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_compaction_flush.cc#L3743-L3750" title="db/db_impl/db_impl_compaction_flush.cc · 3743–3750">后台合并</a></th><td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/compaction/compaction_job.cc#L1974-L1985" title="db/compaction/compaction_job.cc · 1974–1985">定位首条记录</a>，按键顺序<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/version_set.cc#L8498-L8505" title="db/version_set.cc · 8498–8505">归并</a>多个 SST 的记录，<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/compaction/compaction_job.cc#L1769-L1779" title="db/compaction/compaction_job.cc · 1769–1779">输出合并结果</a>。</td><td>处理 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L788-L794" title="env/io_posix.cc · 788–794">pread</a> 的<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/file/random_access_file_reader_sync_and_async.h#L274-L277" title="file/random_access_file_reader_sync_and_async.h · 274–277">文件读取请求</a>，按需<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/compaction/compaction_job.cc#L2506-L2531" title="db/compaction/compaction_job.cc · 2506–2531">创建新文件</a>，接收 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/io_posix.cc#L144-L150" title="env/io_posix.cc · 144–150">write</a> 提交的数据。</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

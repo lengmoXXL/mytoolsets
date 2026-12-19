@@ -41,9 +41,13 @@ if ! command -v rsync >/dev/null; then
   exit 1
 fi
 
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+stage_skill "$src" "$stage"
+
 if [[ "$UPDATE" == "1" ]]; then
     if [[ -d "$dest" ]]; then
-        changes="$(rsync -nai --delete --delete-excluded --exclude=/tests/ "$src/" "$dest/")"
+        changes="$(rsync -nai --delete "$stage/" "$dest/")"
         if [[ -z "$changes" && ! -d "$legacy" ]]; then
             echo "已是最新: $dest"
             exit 0
@@ -60,7 +64,7 @@ if [[ "$UPDATE" == "1" ]]; then
 fi
 
 mkdir -p "$dest"
-rsync -ai --delete --delete-excluded --exclude=/tests/ "$src/" "$dest/"
+rsync -ai --delete "$stage/" "$dest/"
 
 echo "Installed attention-report to $dest"
 remove_dir "$legacy"

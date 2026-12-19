@@ -1,0 +1,20 @@
+{
+  "context": {
+    "task": "act as the independent read-only checker for report.html. Do not edit files or delegate the review",
+    "background": "用户原话是「我想知道rocksdb是怎么和linux操作系统交互的」。",
+    "source": {
+      "url": "https://github.com/meta/rocksdb.git",
+      "commit": "ea313605367281013c2c81158069e88411516357"
+    },
+    "files": [
+      "report.html"
+    ]
+  },
+  "asserts": [
+    {
+      "name": "no-findings",
+      "blocks": [],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    }
+  ]
+}

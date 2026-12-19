@@ -28,6 +28,10 @@ description: Turn source material or an existing draft into a focused, self-cont
 - **Language.** Write in the user's language. In Chinese, use short, natural
   sentences, full-width punctuation and a brief gloss for English terms on
   first use.
+<block name="rules.headings">
+- **Headings.** State what each section covers so the headings alone show
+  the report's structure. Do not phrase titles or headings as questions.
+</block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
   stands on its own. Use prose for what the diagram cannot convey.
 - **Code.** Keep code excerpts short. State the commit and link each code

@@ -51,11 +51,8 @@ fi
 mkdir -p "$dest"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
-rsync -a --exclude=/tests/ "$src/" "$stage/"
-grep -vE '^</?block([[:space:]]+[^>]*)?>[[:space:]]*$' "$stage/SKILL.md" > "$stage/SKILL.md.clean"
-mv "$stage/SKILL.md.clean" "$stage/SKILL.md"
-touch -r "$src/SKILL.md" "$stage/SKILL.md"
-touch -r "$src" "$stage"
+stage_skill "$src" "$stage"
+
 if [[ "$UPDATE" == "1" ]]; then
     changes="$(rsync -nai --delete "$stage/" "$dest/")"
     if [[ -z "$changes" ]]; then

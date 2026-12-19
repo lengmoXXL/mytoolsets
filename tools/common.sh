@@ -8,6 +8,15 @@ confirm_update() {
     [[ "$answer" =~ ^[Yy]$ ]]
 }
 
+# 回归测试按 block 选择规则，安装时保留全部规则，只去掉标记。
+stage_skill() {
+    local src="$1"
+    local stage="$2"
+    rsync -a --exclude=/tests/ "$src/" "$stage/"
+    grep -vE '^</?block([[:space:]]+[^>]*)?>[[:space:]]*$' "$src/SKILL.md" > "$stage/SKILL.md"
+    touch -r "$src/SKILL.md" "$stage/SKILL.md"
+}
+
 # write_managed_block <file> <name> <content_file> [insert_before_pattern]
 # 用 # BEGIN configs <name> / # END configs <name> 守卫管理 file 中的一段文本：
 # 已有 block 则整体替换；否则可选插到匹配行之前，或追加到文件末尾；

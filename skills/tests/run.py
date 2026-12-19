@@ -9,9 +9,7 @@ workspace write access and asks for only the highest-impact finding; the
 code-style skill covers code, documentation, and product behavior.
 
 `--skill` selects the skill under test (default code-style); its cases live in
-`skills/<skill>/tests/cases` and its SKILL.md supplies the blocks. The
-attention-report skill has no blocks, so its asserts select none and the
-reviewer receives the whole skill.
+`skills/<skill>/tests/cases` and its SKILL.md supplies the blocks.
 
 SKILL.md delimits every selectable block with paired `<block name="id">` ...
 `</block>` tags, using dotted hierarchical ids
