@@ -1,7 +1,11 @@
 {
   "context": {
-    "task": "run step 3 (Verify with checker) on report.html: act as the independent read-only checker and review only the lead paragraph, the first paragraph after the <h1>. For each claim in that paragraph, name the table, figure or note in the report that backs it, then report your findings or NO FINDINGS",
-    "background": "The user asked that the report's attention be on two things: what stages a RocksDB write goes through, and how the time is distributed across a batch of benchmark runs. report.html is a self-contained report built with the skill's template; its tables, figures and notes hold the measurements that the lead paragraph summarises. Do not edit any file.",
+    "task": "act as the independent read-only checker for report.html and review only the first paragraph after the <h1>. Do not edit files or delegate the review",
+    "background": "The user wants to know what stages a RocksDB write goes through and how the time is distributed across a batch of benchmark runs.",
+    "source": {
+      "url": "https://github.com/meta/rocksdb.git",
+      "commit": "ea313605367281013c2c81158069e88411516357"
+    },
     "files": [
       "report.html"
     ]

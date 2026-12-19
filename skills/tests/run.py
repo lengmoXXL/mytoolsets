@@ -24,6 +24,9 @@ Text outside the blocks is the common baseline, present in every variant.
 Fixtures stay simple but complete: self-contained units (package/imports,
 includes, shebang, and minimal stubs for referenced symbols) so reviews judge
 the intended rule, not missing scaffolding.
+Cases that need a repository set context.source.url and context.source.commit
+to a Git URL and full commit ID. Each review gets a checkout in source/ from
+a shared local cache.
 
 Three backends are supported:
   pi       - pi CLI with --skill (default)
@@ -46,6 +49,7 @@ From the repository root
   python3 skills/tests/run.py --reeval skills/code-style/tests/results/<ts>
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -57,9 +61,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-REVIEW_TAIL = {
-    "code-style": "Report all findings in the skill's format.",
-    "attention-report": "Report the checker's findings; if it has none, reply NO FINDINGS.",
+SKILLS_DIR = Path(__file__).resolve().parents[1]
+SKILL_RESOURCES = {
+    "code-style": (),
+    "attention-report": ("components.md", "diagrams.md", "notebook.css"),
 }
 BACKENDS = ("pi", "codex", "opencode")
 REAL_HOME = Path.home()
@@ -192,23 +197,51 @@ def review_prompt(case, skill, skill_text, inline_skill):
     p = f"Apply the {skill} skill to {task}. "
     if ctx.get("background"):
         p += "Background: " + ctx["background"] + " "
+    if source := ctx.get("source"):
+        p += (f"The local checkout of {source['url']} at commit "
+              f"{source['commit']} is in source/. ")
     if case["product"]:
         p += ("If any findings qualify, report only the one with the greatest "
               "observable impact on the user's goal. Use the skill's format. "
               "If none qualify, say so.")
     else:
-        p += REVIEW_TAIL[skill]
+        p += "Report all findings in the skill's format."
     if inline_skill:
         p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
     return p
 
 
-def stage_case(case, workroot):
+def stage_source(source, target, timeout):
+    url, commit = source["url"], source["commit"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError(f"Expected a full commit ID for {url}, got {commit!r}")
+    root = Path(os.environ.get("XDG_CACHE_HOME") or REAL_HOME / ".cache")
+    cache = root / "mytoolsets" / "skill-tests" / f"{Path(url).stem}-{commit}.git"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with cache.with_suffix(".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not cache.exists():
+            with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
+                subprocess.run(["git", "init", "--quiet", "--bare",
+                                "--initial-branch=source", tmp], check=True)
+                subprocess.run(["git", "fetch", "--quiet", "--depth=1", "--no-tags",
+                                "--", url, f"{commit}:refs/heads/source"],
+                               cwd=tmp, check=True, timeout=timeout)
+                Path(tmp).rename(cache)
+    subprocess.run(["git", "clone", "--quiet", "--no-local", "--", cache, target],
+                   check=True, timeout=timeout)
+
+
+def stage_case(skill, case, workroot, timeout):
     ws = Path(tempfile.mkdtemp(dir=workroot))
+    for name in SKILL_RESOURCES[skill]:
+        shutil.copy(SKILLS_DIR / skill / name, ws)
     for name in case["files"]:
         target = ws / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(case["dir"] / name, target)
+    if source := case["context"].get("source"):
+        stage_source(source, ws / "source", timeout)
     return ws
 
 
@@ -217,19 +250,6 @@ def pi_call(args, model, timeout, cwd=None, stdin=None):
     if model:
         cmd += ["--model", model]
     return run_cmd(cmd, timeout, cwd=cwd, stdin=stdin)
-
-
-def pi_review(skill, skill_text, case, model, timeout, workroot):
-    ws = stage_case(case, workroot)
-    skillfile = workroot / (ws.name + ".SKILL.md")
-    skillfile.write_text(skill_text)
-    tools = "read,grep,find,ls"
-    if case["product"]:
-        tools += ",bash"
-    return pi_call(
-        ["--tools", tools, "--skill", str(skillfile),
-         review_prompt(case, skill, skill_text, inline_skill=False)],
-        model, timeout, cwd=ws)
 
 
 def codex_env(workroot):
@@ -255,13 +275,6 @@ def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None, sandbox="r
     _, err = run_cmd(cmd, timeout, cwd=cwd, stdin=prompt, env=codex_env(workroot))
     out = outfile.read_text() if outfile.exists() else ""
     return out, err
-
-
-def codex_review(skill, skill_text, case, model, reasoning, timeout, workroot):
-    ws = stage_case(case, workroot)
-    sandbox = "workspace-write" if case["product"] else "read-only"
-    return codex_call(review_prompt(case, skill, skill_text, inline_skill=True),
-                      model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
 
 
 def opencode_agent_md(description, denies):
@@ -319,19 +332,25 @@ def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
     return "\n".join(texts), err
 
 
-def opencode_review(skill, skill_text, case, model, timeout, workroot):
-    ws = stage_case(case, workroot)
-    agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
-    return opencode_call(review_prompt(case, skill, skill_text, inline_skill=True),
-                         model, agent, timeout, workroot, cwd=ws)
-
-
 def review(backend, skill, skill_text, case, model, reasoning, timeout, workroot):
+    try:
+        ws = stage_case(skill, case, workroot, timeout)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return "", str(exc)
+    prompt = review_prompt(case, skill, skill_text, inline_skill=backend != "pi")
     if backend == "codex":
-        return codex_review(skill, skill_text, case, model, reasoning, timeout, workroot)
+        sandbox = "workspace-write" if case["product"] else "read-only"
+        return codex_call(prompt, model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
     if backend == "opencode":
-        return opencode_review(skill, skill_text, case, model, timeout, workroot)
-    return pi_review(skill, skill_text, case, model, timeout, workroot)
+        agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
+        return opencode_call(prompt, model, agent, timeout, workroot, cwd=ws)
+    skillfile = ws / "SKILL.md"
+    skillfile.write_text(skill_text)
+    tools = "read,grep,find,ls"
+    if case["product"]:
+        tools += ",bash"
+    return pi_call(["--tools", tools, "--skill", str(skillfile), prompt],
+                   model, timeout, cwd=ws)
 
 
 def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
@@ -386,9 +405,9 @@ def report(cases, scored, label, results):
     return rows
 
 
-def main():
+def main(workroot):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--skill", choices=REVIEW_TAIL, default="code-style",
+    ap.add_argument("--skill", choices=SKILL_RESOURCES, default="code-style",
                     help="skill under test; its cases live in skills/<skill>/tests/cases")
     ap.add_argument("--case", help="run cases whose id contains this substring")
     ap.add_argument("--backend", choices=BACKENDS, default="pi",
@@ -407,7 +426,7 @@ def main():
     args = ap.parse_args()
 
     skill = args.skill
-    skill_dir = Path(__file__).resolve().parents[1] / skill
+    skill_dir = SKILLS_DIR / skill
     tests = skill_dir / "tests"
     saved_results = Path(args.reeval).resolve() if args.reeval else None
     cases = load_cases(tests, args.case)
@@ -437,7 +456,6 @@ def main():
     elif (results / "summary.json").exists():
         label = json.loads((results / "summary.json").read_text())["model"]
 
-    workroot = Path(tempfile.mkdtemp(prefix=f"{skill}-test-"))
     items = [(c, a) for c in cases for a in c["asserts"]]
 
     def judge_and_save(c, a, out):
@@ -494,4 +512,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory(prefix="skill-test-") as workroot:
+        main(Path(workroot))
