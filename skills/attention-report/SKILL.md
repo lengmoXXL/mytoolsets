@@ -68,22 +68,25 @@ the user only for missing information that would change the report.
 
 ## 3. Verify with checker
 
-After drafting, start an independent read-only checker (e.g. a subagent when
-available). Give the checker only the user's goal, constraints, and the
-draft; have it judge every item, claim, diagram, and section against one
-question: does the user need this to get what they asked for?
+Start each report with an empty review history outside the HTML. In each
+round, give a fresh, independent read-only checker (e.g. a subagent when
+available) only the user's goal and constraints, the current draft and the
+full review history.
 
-Act on the checker's findings:
+Ask the checker whether the user needs each item, claim, diagram and section
+to answer their question. Have it flag diagrams that depend on surrounding
+prose and prose that repeats a diagram. It should look for new issues and
+regressions. If it raises a finding again, it should explain why the issue
+still applies given the earlier decision.
 
-- Remove anything clearly outside the user's need, and tighten anything that
-  is padded, repetitive, or disproportionate.
-- Treat a diagram that needs the surrounding prose to be understood, or prose
-  that repeats a diagram, as a finding.
-- If something is suspected of not being what the user wants, ask the user to
-  clarify; if they do not confirm it is wanted, delete it.
-- Rewrite the report, rerun `validate.py` on it and fix what it reports, then
-  verify again in the next round with a fresh checker.
+Revise the draft to address the findings. Remove irrelevant material and
+tighten padded, repetitive or disproportionate passages. If unsure whether
+the user wants something, ask them and remove it unless they confirm.
+After revising, rerun `validate.py` and fix what it reports.
 
-Repeat round by round until the checker returns `NO FINDINGS` and every
-remaining item serves the user's request. Report the final output path when
-writing a file.
+Append each finding's exact text and your decision to the history. For
+`accept`, record what changed and why. For `denied`, explain why you declined
+the change. Record both for a partial fix.
+
+Repeat until the checker reports `NO FINDINGS` and every remaining item
+serves the user's request. Report the final output path when writing a file.
