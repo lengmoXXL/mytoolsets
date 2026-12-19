@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RocksDB 写入的阶段与耗时分布</title>
+<style>
+/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+
+:root {
+  --paper: #fbfaf3;
+  --rule: #d5dde6;
+  --ink: #2b303b;
+  --soft: #5d6675;
+  --accent: #2f5d9b;
+  --ok: #3d7a57;
+  --warn: #b7791f;
+  --bad: #b04a3f;
+  --mark: #fdf1b8;
+  --gap: 1.5rem;
+  --outline: 14rem;
+  --code: 10px;
+}
+.s1 { --series: var(--accent); }
+.s2 { --series: var(--ok); }
+.s3 { --series: var(--warn); }
+.s4 { --series: var(--bad); }
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  --side: max(3rem, calc((100% - var(--outline) - 64rem) / 2));
+  padding: var(--gap) var(--side) var(--gap) calc(var(--outline) + var(--side));
+  color: var(--ink);
+  font: 14px/1.8 "TsangerYunHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+  counter-reset: h2;
+}
+/* The hidden arrow-marker svg must not open a blank line above the title. */
+body > svg { display: block; }
+
+nav.outline {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--outline);
+  padding: var(--gap) 1rem;
+  line-height: 1.9;
+  overflow-y: auto;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+nav.outline ol { padding: 0; list-style: none; counter-reset: item; }
+nav.outline ol ol { padding-left: .5rem; }
+nav.outline li { position: relative; padding-left: 1em; counter-increment: item; }
+/* Only the arrow folds a section; the checkbox must not take clicks meant for the link. */
+nav.outline input { position: absolute; opacity: 0; pointer-events: none; }
+nav.outline label { position: absolute; left: 0; width: 1em; cursor: pointer; }
+nav.outline label::before { content: "\25B8"; }
+nav.outline input:checked + label::before { content: "\25BE"; }
+nav.outline input:focus-visible + label { outline: 2px solid var(--accent); }
+nav.outline input:not(:checked) ~ ol { display: none; }
+nav.outline a { display: block; color: var(--ink); text-decoration: none; }
+nav.outline a::before { content: counters(item, ".") " "; }
+nav.outline a:hover { color: var(--accent); text-decoration: underline; }
+
+h1, h2, h3, h4 { margin: var(--gap) 0 .5rem; line-height: 1.4; color: var(--ink); font-weight: 700; }
+h1 { margin-top: 0; font-size: 1.6rem; }
+h2 { font-size: 1.25rem; counter-increment: h2; counter-reset: h3; }
+h3 { font-size: 1.05rem; counter-increment: h3; }
+h2::before { content: counter(h2) " "; }
+h3::before { content: counter(h2) "." counter(h3) " "; }
+h2, h3 { scroll-margin-top: var(--gap); }
+
+:where(p, ul, ol, blockquote, pre) { margin: 0; }
+:where(p, ul, ol, blockquote, pre, table) + :where(p, ul, ol, blockquote, pre, table) { margin-top: .75rem; }
+ul, ol { padding-left: 1.5rem; }
+ul ul { list-style: circle; }
+ul ul ul { list-style: square; }
+a { color: var(--accent); text-decoration: underline dotted; }
+/* Code: monospace, two font sizes below the 14px body. */
+pre, code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--code); line-height: 1.6; }
+code { background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 0 .2em; }
+pre { padding: .75rem; border: 1px solid var(--rule); background: color-mix(in srgb, var(--accent) 5%, transparent); overflow-x: auto; }
+pre code { padding: 0; background: none; }
+mark { background: var(--mark); padding: 0 .15em; }
+blockquote { padding-left: .75rem; border-left: 3px solid var(--rule); color: var(--soft); }
+hr { margin: var(--gap) 0; border: 0; border-top: 1px solid var(--rule); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .25rem .6rem; border: 1px solid var(--rule); text-align: left; }
+th { font-weight: 700; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+
+figure { margin: var(--gap) auto; max-width: 48rem; }
+figure svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); color: var(--ink); }
+figcaption { color: var(--soft); font-size: .9em; }
+
+.node rect, .node circle { fill: var(--paper); stroke: currentColor; }
+.node text, .label { fill: currentColor; font-size: 13px; text-anchor: middle; dominant-baseline: middle; }
+.edge { fill: none; stroke: currentColor; }
+.bar { fill: var(--series, var(--accent)); }
+.line { fill: none; stroke: var(--series, var(--accent)); stroke-width: 2; }
+marker path { fill: currentColor; }
+.legend { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0 0; font-size: .875em; color: var(--soft); }
+.legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
+
+@media (max-width: 56rem) {
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-right: 0; border-bottom: 1px solid var(--rule); }
+  body { padding-left: 3rem; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker>
+</defs></svg>
+
+<nav class="outline" aria-label="目录">
+  <ol>
+    <li><a href="#stages">一次写入的阶段</a></li>
+    <li>
+      <input type="checkbox" id="o-cost" checked aria-label="折叠本节">
+      <label for="o-cost"></label><a href="#cost">耗时分布</a>
+      <ol>
+        <li><a href="#real">真实耗时</a></li>
+        <li><a href="#timers">阶段读数</a></li>
+      </ol>
+    </li>
+    <li><a href="#read">怎么读这些数</a></li>
+    <li><a href="#repro">复现</a></li>
+  </ol>
+</nav>
+
+<h1>RocksDB 写入的阶段与耗时分布</h1>
+<p>一次写入在 RocksDB 默认配置下走六段，见下图。对比开关 WAL（预写日志）的两档实测（各 20 万次 1 KB 写入，不开阶段计时）：写 WAL 约占单次耗时的 85%（8.4 µs / 9.9 µs），其余五段合计约 1.5 µs。开着阶段计时再测：每次写都 fsync（落盘）时，WAL 段读数升到 19.1 ms（只跑了 2 千次）；8 个线程并发时，线程的时间主要花在等待上（等待读数 101.3 µs，占单次 199.0 µs 的一半以上）。</p>
+<p>数据来自 <code>db_bench</code> 的 fillseq（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/tools/db_bench_tool.cc#L4700-L4702">db_bench_tool.cc:4700-4702</a>），代码基于提交 <a href="https://github.com/meta/rocksdb/commit/ea313605367281013c2c81158069e88411516357">ea3136053</a>。每个配置在两档 <code>--perf_level</code> 下各跑 5 次，每次用全新的 DB，取中位数。机器是 MacBook Pro（i7-9750H）。</p>
+
+<h2 id="stages">一次写入的阶段</h2>
+<p>默认配置指不开 pipelined write（流水线写）、不开 two write queues（双写队列）。db_bench 自己默认开着流水线写（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/tools/db_bench_tool.cc#L1796-L1797">db_bench_tool.cc:1796-1797</a>），这里显式关掉。六个阶段依次是：</p>
+<figure>
+  <svg viewBox="0 0 600 80" role="img" aria-label="一次写入依次经过准备、排队、预处理、写 WAL、写 memtable、发布六段">
+    <g class="node"><rect x="5" y="20" width="82" height="40" rx="4"/><text x="46" y="40">准备</text></g>
+    <path class="edge" d="M88 40H105" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="107" y="20" width="82" height="40" rx="4"/><text x="148" y="40">排队</text></g>
+    <path class="edge" d="M190 40H207" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="209" y="20" width="82" height="40" rx="4"/><text x="250" y="40">预处理</text></g>
+    <path class="edge" d="M292 40H309" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="311" y="20" width="82" height="40" rx="4"/><text x="352" y="40">WAL</text></g>
+    <path class="edge" d="M394 40H411" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="413" y="20" width="82" height="40" rx="4"/><text x="454" y="40">memtable</text></g>
+    <path class="edge" d="M496 40H513" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="515" y="20" width="82" height="40" rx="4"/><text x="556" y="40">发布</text></g>
+  </svg>
+  <figcaption>一次写入的六个阶段；memtable（内存表）是内存里的写入缓冲</figcaption>
+</figure>
+<table>
+  <thead><tr><th>阶段</th><th>做什么</th><th>计时字段</th><th>代码</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>准备</td>
+      <td>db_bench 自己装 <code>WriteBatch</code>，调 <code>Write</code> 进入 <code>WriteImpl</code>；计时从 <code>WriteImpl</code> 内开始</td>
+      <td><code>write_pre_and_post_process_time</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/tools/db_bench_tool.cc#L7035-L7037">db_bench_tool.cc:7035-7037</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/tools/db_bench_tool.cc#L7394">db_bench_tool.cc:7394</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1117">db_impl_write.cc:1117</a></td>
+    </tr>
+    <tr>
+      <td>排队</td>
+      <td><code>JoinBatchGroup</code>：自己当组长，或等组长带上自己</td>
+      <td><code>write_thread_wait_nanos</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1124">db_impl_write.cc:1124</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/write_thread.cc#L86">write_thread.cc:86</a></td>
+    </tr>
+    <tr>
+      <td>预处理</td>
+      <td>切 WAL，调度 flush（刷盘）和 compaction（合并）；必要时限流等待</td>
+      <td><code>write_scheduling_flushes_compactions_time</code>、<code>write_delay_time</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1204">db_impl_write.cc:1204</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2183">db_impl_write.cc:2183</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2225">db_impl_write.cc:2225</a></td>
+    </tr>
+    <tr>
+      <td>写 WAL</td>
+      <td>整组记录写进 WAL；sync 时在这里 fsync</td>
+      <td><code>write_wal_time</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1395-L1400">db_impl_write.cc:1395-1400</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2421-L2454">db_impl_write.cc:2421-2454</a></td>
+    </tr>
+    <tr>
+      <td>写 memtable</td>
+      <td>组长写整组，或各 writer（写入线程）并行写自己的 batch（批次）</td>
+      <td><code>write_memtable_time</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1480-L1508">db_impl_write.cc:1480-1508</a></td>
+    </tr>
+    <tr>
+      <td>发布</td>
+      <td>发布序号，唤醒 follower（组员）</td>
+      <td>计入 <code>write_pre_and_post_process_time</code></td>
+      <td><a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1585-L1597">db_impl_write.cc:1585-1597</a></td>
+    </tr>
+  </tbody>
+</table>
+<p>这些字段都定义在 <a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/perf_context.h#L195-L216">perf_context.h:195-216</a>。</p>
+
+<h2 id="cost">耗时分布</h2>
+<h3 id="real">真实耗时</h3>
+<p>先看不带阶段计时的总耗时（<code>--perf_level=1</code>）。value 指每条记录的值，这里用 1 KB。各段的真实成本用配置之间的差值拆出来：关 WAL 的耗时就是其余五段的合计，总耗时减去它就是 WAL。</p>
+<figure>
+  <svg viewBox="0 0 600 190" role="img" aria-label="不开阶段计时时的单次写入耗时：关 WAL 1.5 微秒，WAL 不 fsync 9.9 微秒，4 KB value 22.4 微秒">
+    <path class="edge" d="M40 150H580"/>
+    <rect class="bar" x="90" y="142.5" width="80" height="7.5"/>
+    <text class="label" x="130" y="132">1.5 µs</text>
+    <text class="label" x="130" y="170">关 WAL</text>
+    <rect class="bar" x="260" y="100.5" width="80" height="49.5"/>
+    <text class="label" x="300" y="90">9.9 µs</text>
+    <text class="label" x="300" y="170">WAL 不 fsync</text>
+    <rect class="bar" x="440" y="38" width="80" height="112"/>
+    <text class="label" x="480" y="28">22.4 µs</text>
+    <text class="label" x="480" y="170">4 KB value</text>
+  </svg>
+  <figcaption>不开阶段计时的单次写入耗时（单线程）</figcaption>
+</figure>
+<table>
+  <thead><tr><th>配置</th><th>线程</th><th>单次耗时（µs）</th><th>吞吐（ops/s）</th><th>P50（µs）</th><th>P99（µs）</th></tr></thead>
+  <tbody>
+    <tr><td>WAL 不 fsync</td><td>1</td><td>9.9</td><td>101,165</td><td>7.0</td><td>23.5</td></tr>
+    <tr><td>关 WAL</td><td>1</td><td>1.5</td><td>654,227</td><td>0.64</td><td>3.0</td></tr>
+    <tr><td>4 KB value</td><td>1</td><td>22.4</td><td>44,714</td><td>17.8</td><td>43.0</td></tr>
+    <tr><td>8 线程</td><td>8</td><td>66.1</td><td>121,028</td><td>51.4</td><td>150.6</td></tr>
+    <tr><td>每次 fsync</td><td>1</td><td>19,083</td><td>52</td><td>18,043</td><td>36,400</td></tr>
+  </tbody>
+</table>
+<p>8 线程一行的“单次耗时”是每个线程的平均延迟，吞吐是 8 个线程的总和。每次写都 fsync 的耗时是不 fsync 的 1900 倍，没有画进图里。</p>
+
+<h3 id="timers">阶段读数</h3>
+<p>打开阶段计时（<code>--perf_level=4</code>）后，<code>perf_context</code> 给出每个阶段的耗时（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/tools/db_bench_tool.cc#L3241-L3245">db_bench_tool.cc:3241-3245</a>）。这些读数带着计时开销，读法见下一节。</p>
+<figure>
+  <svg viewBox="0 0 600 150" role="img" aria-label="打开阶段计时后的各阶段读数：WAL 不 fsync 合计 49.9 微秒，关 WAL 18.8 微秒，4 KB value 62.4 微秒">
+    <text class="label" x="55" y="30">WAL 不 fsync</text>
+    <rect class="bar s1" x="110" y="17" width="182" height="26"/>
+    <rect class="bar s2" x="292" y="17" width="25" height="26"/>
+    <rect class="bar s3" x="317" y="17" width="18" height="26"/>
+    <rect class="bar s4" x="335" y="17" width="75" height="26"/>
+    <text class="label" x="439" y="30">49.9 µs</text>
+    <text class="label" x="55" y="75">关 WAL</text>
+    <rect class="bar s2" x="110" y="62" width="22" height="26"/>
+    <rect class="bar s3" x="132" y="62" width="18" height="26"/>
+    <rect class="bar s4" x="150" y="62" width="72" height="26"/>
+    <text class="label" x="251" y="75">18.8 µs</text>
+    <text class="label" x="55" y="120">4 KB value</text>
+    <rect class="bar s1" x="110" y="107" width="248" height="26"/>
+    <rect class="bar s2" x="358" y="107" width="33" height="26"/>
+    <rect class="bar s3" x="391" y="107" width="18" height="26"/>
+    <rect class="bar s4" x="409" y="107" width="75" height="26"/>
+    <text class="label" x="513" y="120">62.4 µs</text>
+  </svg>
+  <div class="legend"><span class="s1">WAL</span><span class="s2">memtable</span><span class="s3">调度</span><span class="s4">其他</span></div>
+  <figcaption>打开阶段计时后的各阶段读数（单线程）</figcaption>
+</figure>
+<table>
+  <thead><tr><th>配置</th><th>WAL</th><th>memtable</th><th>等待</th><th>调度</th><th>其他</th><th>合计</th><th>单次耗时</th></tr></thead>
+  <tbody>
+    <tr><td>WAL 不 fsync</td><td>30.3</td><td>4.2</td><td>0</td><td>3.0</td><td>12.4</td><td>49.9</td><td>71.9</td></tr>
+    <tr><td>关 WAL</td><td>0</td><td>3.7</td><td>0</td><td>3.0</td><td>12.1</td><td>18.8</td><td>37.1</td></tr>
+    <tr><td>4 KB value</td><td>41.3</td><td>5.6</td><td>0</td><td>3.0</td><td>12.5</td><td>62.4</td><td>85.0</td></tr>
+    <tr><td>8 线程</td><td>7.8</td><td>20.3</td><td>101.3</td><td>0.8</td><td>153.9</td><td>284.0</td><td>199.0</td></tr>
+    <tr><td>每次 fsync</td><td>19,079.9</td><td>14.0</td><td>0</td><td>4.2</td><td>18.9</td><td>19,117.0</td><td>19,158.4</td></tr>
+  </tbody>
+</table>
+<p>单位是 µs。调度列是 <code>write_scheduling_flushes_compactions_time</code>；限流等待 <code>write_delay_time</code> 在所有运行里都是 0，没有单列。“其他”是 <code>write_pre_and_post_process_time</code>，覆盖 <code>WriteImpl</code> 里的准备、等组长、发布和等整组写完的时间。合计按未取整的值求和，与表里取整后的分项相加可能差 0.1。</p>
+
+<h2 id="read">怎么读这些数</h2>
+<ul>
+  <li>阶段计时本身很贵。打开计时后，单次写入从 9.9 µs 涨到 71.9 µs，关 WAL 时从 1.5 µs 涨到 37.1 µs。RocksDB 在 macOS 上每次读时钟都要三次内核调用（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/env/env_posix.cc#L144-L158">env_posix.cc:144-158</a>），按总开销折算每次约 3 µs。一条写入路径读的时钟次数：关 WAL 时 <code>perf_context</code> 的计时器起停 12 次（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1117-L1514">db_impl_write.cc:1117-1514</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L2183-L2220">db_impl_write.cc:2183-2220</a>），开 WAL 再加 2 次和 WAL 写路径上 3 个 IOSTATS 计时器的 6 次（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/file/writable_file_writer.cc#L138">writable_file_writer.cc:138</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/file/writable_file_writer.cc#L724">writable_file_writer.cc:724</a>），每次 fsync 再加 2 次（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/file/writable_file_writer.cc#L636">writable_file_writer.cc:636</a>）。</li>
+  <li>所以单线程时，除 WAL 外的几段读数基本是计时开销。关 WAL 的真实总耗时只有 1.5 µs，而 memtable、调度、其他三段读数合计 18.8 µs。</li>
+  <li>8 线程那行的读数有一处要小心：等待计时同时记在“其他”里（“其他”共 153.9 µs），两列不能相加，这一行的合计也因此大于单次耗时（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/write_thread.cc#L86">write_thread.cc:86</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1117">db_impl_write.cc:1117</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/db_impl/db_impl_write.cc#L1144">db_impl_write.cc:1144</a>）。等待计时覆盖等组长和等整组写完两段（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/write_thread.cc#L434">write_thread.cc:434</a>、<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/db/write_thread.cc#L732">write_thread.cc:732</a>）。</li>
+  <li>value 变大，加重的是 WAL 段。4 KB 时 WAL 读数从 30.3 涨到 41.3 µs。</li>
+</ul>
+<h2 id="repro">复现</h2>
+<p><code>--perf_level</code> 取 1 或 4（<a href="https://github.com/meta/rocksdb/blob/ea313605367281013c2c81158069e88411516357/include/rocksdb/perf_level.h#L27-L51">perf_level.h:27-51</a>），流水线写按上面说的显式关掉：</p>
+<pre><code>db_bench --benchmarks=fillseq --num=200000 --threads=1 \
+  --value_size=1024 --perf_level=4 --histogram=1 --compression_type=none \
+  --enable_pipelined_write=false</code></pre>
+<p>其余配置各改一处：<code>--sync=1</code>（另把 <code>--num</code> 改成 2000）、<code>--disable_wal=1</code>、<code>--threads=8</code>、<code>--value_size=4096</code>。</p>
+</body>
+</html>

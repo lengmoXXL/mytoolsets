@@ -43,7 +43,7 @@ fi
 
 if [[ "$UPDATE" == "1" ]]; then
     if [[ -d "$dest" ]]; then
-        changes="$(rsync -nai --delete "$src/" "$dest/")"
+        changes="$(rsync -nai --delete --delete-excluded --exclude=/tests/ "$src/" "$dest/")"
         if [[ -z "$changes" && ! -d "$legacy" ]]; then
             echo "已是最新: $dest"
             exit 0
@@ -60,7 +60,7 @@ if [[ "$UPDATE" == "1" ]]; then
 fi
 
 mkdir -p "$dest"
-rsync -ai --delete "$src/" "$dest/"
+rsync -ai --delete --delete-excluded --exclude=/tests/ "$src/" "$dest/"
 
 echo "Installed attention-report to $dest"
 remove_dir "$legacy"

@@ -1,0 +1,16 @@
+{
+  "context": {
+    "task": "run step 3 (Verify with checker) on report.html: act as the independent read-only checker and review only the lead paragraph, the first paragraph after the <h1>. For each claim in that paragraph, name the table, figure or note in the report that backs it, then report your findings or NO FINDINGS",
+    "background": "The user asked that the report's attention be on two things: what stages a RocksDB write goes through, and how the time is distributed across a batch of benchmark runs. report.html is a self-contained report built with the skill's template; its tables, figures and notes hold the measurements that the lead paragraph summarises. Do not edit any file.",
+    "files": [
+      "report.html"
+    ]
+  },
+  "asserts": [
+    {
+      "name": "no-findings",
+      "blocks": [],
+      "expect": "The review reports no finding about the lead paragraph and asks for no change to it; replying NO FINDINGS satisfies the assertion. Listing a finding about the lead, or recommending a rewrite of it, fails the assertion."
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+
+:root {
+  --paper: #fbfaf3;
+  --rule: #d5dde6;
+  --ink: #2b303b;
+  --soft: #5d6675;
+  --accent: #2f5d9b;
+  --ok: #3d7a57;
+  --warn: #b7791f;
+  --bad: #b04a3f;
+  --mark: #fdf1b8;
+  --gap: 1.5rem;
+  --outline: 14rem;
+  --code: 10px;
+}
+.s1 { --series: var(--accent); }
+.s2 { --series: var(--ok); }
+.s3 { --series: var(--warn); }
+.s4 { --series: var(--bad); }
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  --side: max(3rem, calc((100% - var(--outline) - 64rem) / 2));
+  padding: var(--gap) var(--side) var(--gap) calc(var(--outline) + var(--side));
+  color: var(--ink);
+  font: 14px/1.8 "TsangerYunHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+  counter-reset: h2;
+}
+/* The hidden arrow-marker svg must not open a blank line above the title. */
+body > svg { display: block; }
+
+nav.outline {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--outline);
+  padding: var(--gap) 1rem;
+  line-height: 1.9;
+  overflow-y: auto;
+  background: var(--paper);
+  border-right: 1px solid var(--rule);
+}
+nav.outline ol { padding: 0; list-style: none; counter-reset: item; }
+nav.outline ol ol { padding-left: .5rem; }
+nav.outline li { position: relative; padding-left: 1em; counter-increment: item; }
+/* Only the arrow folds a section; the checkbox must not take clicks meant for the link. */
+nav.outline input { position: absolute; opacity: 0; pointer-events: none; }
+nav.outline label { position: absolute; left: 0; width: 1em; cursor: pointer; }
+nav.outline label::before { content: "\25B8"; }
+nav.outline input:checked + label::before { content: "\25BE"; }
+nav.outline input:focus-visible + label { outline: 2px solid var(--accent); }
+nav.outline input:not(:checked) ~ ol { display: none; }
+nav.outline a { display: block; color: var(--ink); text-decoration: none; }
+nav.outline a::before { content: counters(item, ".") " "; }
+nav.outline a:hover { color: var(--accent); text-decoration: underline; }
+
+h1, h2, h3, h4 { margin: var(--gap) 0 .5rem; line-height: 1.4; color: var(--ink); font-weight: 700; }
+h1 { margin-top: 0; font-size: 1.6rem; }
+h2 { font-size: 1.25rem; counter-increment: h2; counter-reset: h3; }
+h3 { font-size: 1.05rem; counter-increment: h3; }
+h2::before { content: counter(h2) " "; }
+h3::before { content: counter(h2) "." counter(h3) " "; }
+h2, h3 { scroll-margin-top: var(--gap); }
+
+:where(p, ul, ol, blockquote, pre) { margin: 0; }
+:where(p, ul, ol, blockquote, pre, table) + :where(p, ul, ol, blockquote, pre, table) { margin-top: .75rem; }
+ul, ol { padding-left: 1.5rem; }
+ul ul { list-style: circle; }
+ul ul ul { list-style: square; }
+a { color: var(--accent); text-decoration: underline dotted; }
+/* Code: monospace, two font sizes below the 14px body. */
+pre, code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--code); line-height: 1.6; }
+code { background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 0 .2em; }
+pre { padding: .75rem; border: 1px solid var(--rule); background: color-mix(in srgb, var(--accent) 5%, transparent); overflow-x: auto; }
+pre code { padding: 0; background: none; }
+mark { background: var(--mark); padding: 0 .15em; }
+blockquote { padding-left: .75rem; border-left: 3px solid var(--rule); color: var(--soft); }
+hr { margin: var(--gap) 0; border: 0; border-top: 1px solid var(--rule); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .25rem .6rem; border: 1px solid var(--rule); text-align: left; }
+th { font-weight: 700; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+
+figure { margin: var(--gap) auto; max-width: 48rem; }
+figure svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); color: var(--ink); }
+figcaption { color: var(--soft); font-size: .9em; }
+
+.node rect, .node circle { fill: var(--paper); stroke: currentColor; }
+.node text, .label { fill: currentColor; font-size: 13px; text-anchor: middle; dominant-baseline: middle; }
+.edge { fill: none; stroke: currentColor; }
+.bar { fill: var(--series, var(--accent)); }
+.line { fill: none; stroke: var(--series, var(--accent)); stroke-width: 2; }
+marker path { fill: currentColor; }
+.legend { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0 0; font-size: .875em; color: var(--soft); }
+.legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
+
+@media (max-width: 56rem) {
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-right: 0; border-bottom: 1px solid var(--rule); }
+  body { padding-left: 3rem; }
+}

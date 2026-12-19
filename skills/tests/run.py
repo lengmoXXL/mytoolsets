@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for the code-style skill.
+"""Regression tests for a skill's review stage.
 
 Each case contains a context and a list of asserts. Each assert names a variant,
 lists its selected blocks, and supplies its complete
@@ -7,6 +7,11 @@ expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product cases set `"product": true`, which grants
 workspace write access and asks for only the highest-impact finding; the
 code-style skill covers code, documentation, and product behavior.
+
+`--skill` selects the skill under test (default code-style); its cases live in
+`skills/<skill>/tests/cases` and its SKILL.md supplies the blocks. The
+attention-report skill has no blocks, so its asserts select none and the
+reviewer receives the whole skill.
 
 SKILL.md delimits every selectable block with paired `<block name="id">` ...
 `</block>` tags, using dotted hierarchical ids
@@ -31,6 +36,7 @@ Three backends are supported:
 
 From the repository root
   python3 skills/tests/run.py
+  python3 skills/tests/run.py --skill attention-report --backend opencode --model alibaba-token-plan-cn/qwen4-max
   python3 skills/tests/run.py --backend codex --model gpt-6.2-sol
   python3 skills/tests/run.py --backend opencode --model alibaba-token-plan-cn/qwen4-max
   python3 skills/tests/run.py --case repeated --jobs 4
@@ -51,9 +57,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-SKILL = "code-style"
-SKILL_DIR = Path(__file__).resolve().parents[1] / SKILL
-TESTS = SKILL_DIR / "tests"
+REVIEW_TAIL = {
+    "code-style": "Report all findings in the skill's format.",
+    "attention-report": "Report the checker's findings; if it has none, reply NO FINDINGS.",
+}
 BACKENDS = ("pi", "codex", "opencode")
 REAL_HOME = Path.home()
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
@@ -177,12 +184,12 @@ def default_model(backend):
     return None
 
 
-def review_prompt(case, skill_text, inline_skill):
+def review_prompt(case, skill, skill_text, inline_skill):
     ctx = case["context"]
     task = ctx.get("task") or (
         f"review these files in the current directory: {', '.join(case['files'])}"
     )
-    p = f"Apply the {SKILL} skill to {task}. "
+    p = f"Apply the {skill} skill to {task}. "
     if ctx.get("background"):
         p += "Background: " + ctx["background"] + " "
     if case["product"]:
@@ -190,9 +197,9 @@ def review_prompt(case, skill_text, inline_skill):
               "observable impact on the user's goal. Use the skill's format. "
               "If none qualify, say so.")
     else:
-        p += "Report all findings in the skill's format."
+        p += REVIEW_TAIL[skill]
     if inline_skill:
-        p += f"\n\n=== {SKILL} skill ===\n{skill_text}\n=== end skill ==="
+        p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
     return p
 
 
@@ -212,7 +219,7 @@ def pi_call(args, model, timeout, cwd=None, stdin=None):
     return run_cmd(cmd, timeout, cwd=cwd, stdin=stdin)
 
 
-def pi_review(skill_text, case, model, timeout, workroot):
+def pi_review(skill, skill_text, case, model, timeout, workroot):
     ws = stage_case(case, workroot)
     skillfile = workroot / (ws.name + ".SKILL.md")
     skillfile.write_text(skill_text)
@@ -221,7 +228,7 @@ def pi_review(skill_text, case, model, timeout, workroot):
         tools += ",bash"
     return pi_call(
         ["--tools", tools, "--skill", str(skillfile),
-         review_prompt(case, skill_text, inline_skill=False)],
+         review_prompt(case, skill, skill_text, inline_skill=False)],
         model, timeout, cwd=ws)
 
 
@@ -250,10 +257,10 @@ def codex_call(prompt, model, reasoning, timeout, workroot, cwd=None, sandbox="r
     return out, err
 
 
-def codex_review(skill_text, case, model, reasoning, timeout, workroot):
+def codex_review(skill, skill_text, case, model, reasoning, timeout, workroot):
     ws = stage_case(case, workroot)
     sandbox = "workspace-write" if case["product"] else "read-only"
-    return codex_call(review_prompt(case, skill_text, inline_skill=True),
+    return codex_call(review_prompt(case, skill, skill_text, inline_skill=True),
                       model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
 
 
@@ -312,19 +319,19 @@ def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
     return "\n".join(texts), err
 
 
-def opencode_review(skill_text, case, model, timeout, workroot):
+def opencode_review(skill, skill_text, case, model, timeout, workroot):
     ws = stage_case(case, workroot)
     agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
-    return opencode_call(review_prompt(case, skill_text, inline_skill=True),
+    return opencode_call(review_prompt(case, skill, skill_text, inline_skill=True),
                          model, agent, timeout, workroot, cwd=ws)
 
 
-def review(backend, skill_text, case, model, reasoning, timeout, workroot):
+def review(backend, skill, skill_text, case, model, reasoning, timeout, workroot):
     if backend == "codex":
-        return codex_review(skill_text, case, model, reasoning, timeout, workroot)
+        return codex_review(skill, skill_text, case, model, reasoning, timeout, workroot)
     if backend == "opencode":
-        return opencode_review(skill_text, case, model, timeout, workroot)
-    return pi_review(skill_text, case, model, timeout, workroot)
+        return opencode_review(skill, skill_text, case, model, timeout, workroot)
+    return pi_review(skill, skill_text, case, model, timeout, workroot)
 
 
 def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
@@ -381,6 +388,8 @@ def report(cases, scored, label, results):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--skill", choices=REVIEW_TAIL, default="code-style",
+                    help="skill under test; its cases live in skills/<skill>/tests/cases")
     ap.add_argument("--case", help="run cases whose id contains this substring")
     ap.add_argument("--backend", choices=BACKENDS, default="pi",
                     help="review engine (default pi)")
@@ -397,8 +406,11 @@ def main():
                     help="re-judge saved review outputs in DIR after tuning expect")
     args = ap.parse_args()
 
+    skill = args.skill
+    skill_dir = Path(__file__).resolve().parents[1] / skill
+    tests = skill_dir / "tests"
     saved_results = Path(args.reeval).resolve() if args.reeval else None
-    cases = load_cases(TESTS, args.case)
+    cases = load_cases(tests, args.case)
     if not cases:
         raise SystemExit("no matching cases")
     if saved_results:
@@ -420,12 +432,12 @@ def main():
     label = f"{args.backend}:{review_model or 'default'}"
     results = saved_results
     if results is None:
-        results = TESTS / "results" / time.strftime("%Y%m%d-%H%M%S")
+        results = tests / "results" / time.strftime("%Y%m%d-%H%M%S")
         results.mkdir(parents=True)
     elif (results / "summary.json").exists():
         label = json.loads((results / "summary.json").read_text())["model"]
 
-    workroot = Path(tempfile.mkdtemp(prefix=f"{SKILL}-test-"))
+    workroot = Path(tempfile.mkdtemp(prefix=f"{skill}-test-"))
     items = [(c, a) for c in cases for a in c["asserts"]]
 
     def judge_and_save(c, a, out):
@@ -447,7 +459,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             scored = dict(pool.map(rejudge, items))
     else:
-        skill_text = (SKILL_DIR / "SKILL.md").read_text()
+        skill_text = (skill_dir / "SKILL.md").read_text()
         tasks = []
         for c in cases:
             variants = case_variants(c, skill_text)
@@ -456,7 +468,7 @@ def main():
 
         def do_review(task):
             c, a, text = task
-            out, err = review(args.backend, text, c, review_model, args.reasoning,
+            out, err = review(args.backend, skill, text, c, review_model, args.reasoning,
                               args.timeout, workroot)
             (results / f"{c['id']}.{a['name']}.txt").write_text(out)
             return (c["id"], a["name"]), out, err
