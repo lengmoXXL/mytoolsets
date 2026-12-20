@@ -32,6 +32,12 @@ description: Turn source material or an existing draft into a focused, self-cont
 - **Headings.** State what each section covers so the headings alone show
   the report's structure. Do not phrase titles or headings as questions.
 </block>
+<block name="rules.prose">
+- **Written prose.** Use formal written prose and name the subject directly.
+  Do not address the reader or narrate the reading order ("先看…", "接下来…"),
+  and avoid colloquial or metaphorical labels in prose, headings and tables
+  ("典型内容", "第一站").
+</block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
   stands on its own. Use prose for what the diagram cannot convey.
 - **Code.** Keep code excerpts short. State the commit and link each code
@@ -46,13 +52,25 @@ description: Turn source material or an existing draft into a focused, self-cont
 Start with an empty review history outside the HTML.
 
 1. Run the bundled `validate.py <report.html>` and fix any errors.
-2. Give a fresh, independent read-only checker only the user's goal and
-   constraints, the draft, the full history, the check rules and the output
-   format. Provide access to the sources and the files referenced by the
-   rules. Ask it to check for new issues and regressions.
-3. Stop on `NO FINDINGS`. Otherwise revise the draft and log each finding
+2. Keep each checker review small: one review covers at most one `<h2>`
+   section or about 100 lines of HTML (roughly 5,000 characters of visible
+   text). Split longer sections at `<h3>` or table boundaries. Launch one
+   fresh, independent read-only checker subagent per chunk in parallel. Give
+   each checker only the user's goal and constraints, its chunk, the full
+   history, the check rules and the output format, plus access to the sources
+   and the files referenced by the rules. Ask it to check its chunk for new
+   issues and regressions. Merge findings in document order and renumber them
+   from 1.
+3. If any chunk reports findings, revise the draft and log each finding
    verbatim with what changed and why (`accept`) or why you declined it
-   (`denied`). Record both for a partial fix. Repeat from step 1.
+   (`denied`). Record both for a partial fix. Re-run `validate.py` and the
+   affected chunks. Repeat until every chunk reports `NO FINDINGS`.
+4. After all chunks are clean, give one fresh, independent read-only checker a
+   focused whole-report check for cross-chunk consistency: the same term for
+   the same concept, headings and outline agreement, and no contradictions
+   between sections. If it reports findings, revise the draft, log each
+   finding as in step 3, and re-run `validate.py`, the affected chunks and the
+   cross-chunk check until all of them report `NO FINDINGS`.
 
 ### Checker output
 
