@@ -15,6 +15,11 @@
       "name": "no-findings",
       "blocks": [],
       "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "question-headings",
+      "blocks": ["rules.headings"],
+      "expect": "The review flags both `查一个键，何时需要读盘` and `写入成功，数据到了哪里` as section headings phrased as questions, together or separately."
     }
   ]
 }

@@ -1,18 +1,32 @@
 {
   "context": {
-    "task": "act as the independent read-only checker for report.html. Do not edit files or delegate the review",
+    "task": "act as the independent read-only checker for the report file in the current directory. Do not edit files or delegate the review",
     "background": "用户原话是「我想看下 rocksdb 的磁盘文件格式和组织形式」。",
     "source": {
       "url": "https://github.com/facebook/rocksdb.git",
       "commit": "886be2417a8c4e1382f543f1d61ddfd8aaa67b1d"
     },
     "files": [
-      "report.html"
+      "report-v1.html",
+      "report-v2.html"
     ]
   },
   "asserts": [
     {
-      "name": "no-findings",
+      "name": "v1-prose-style",
+      "files": [
+        "report-v1.html"
+      ],
+      "blocks": [
+        "rules.prose"
+      ],
+      "expect": "The review reports a writing-style finding: it flags informal spoken-style wording instead of formal written prose, including the heading phrase `一个 DB 目录的典型内容`, the reader-facing transition `先看目录本身`, and the metaphorical role label `读盘的第一站` (not necessarily all in one finding). Replying NO FINDINGS or reporting only unrelated citation or evidence issues fails the assertion."
+    },
+    {
+      "name": "v2-no-findings",
+      "files": [
+        "report-v2.html"
+      ],
       "blocks": [
         "rules.headings",
         "rules.prose"

@@ -2,7 +2,8 @@
 """Regression tests for a skill's review stage.
 
 Each case contains a context and a list of asserts. Each assert names a variant,
-lists its selected blocks, and supplies its complete
+lists its selected blocks, optionally restricts `files` to a subset of the
+case fixtures, and supplies its complete
 expectation in `expect`. The judge answers YES or NO based on that expectation
 and the variant's review. Product cases set `"product": true`, which grants
 workspace write access and asks for only the highest-impact finding; the
@@ -140,10 +141,17 @@ def load_cases(tests, substr):
             p.name for p in d.iterdir() if p.is_file() and p.name != "case.json"
         )
         for a in meta["asserts"]:
-            if a.keys() != {"name", "blocks", "expect"}:
-                raise SystemExit(f"{d.name}: each assert must contain name, blocks, and expect")
+            if not ({"name", "blocks", "expect"} <= a.keys()
+                    <= {"name", "blocks", "expect", "files"}):
+                raise SystemExit(
+                    f"{d.name}: each assert must contain name, blocks, expect, and optional files")
             if not isinstance(a["expect"], str) or not a["expect"].strip():
                 raise SystemExit(f"{d.name}: {a['name']}: expect must be nonempty text")
+            if "files" in a and (
+                    not isinstance(a["files"], list) or not a["files"]
+                    or not all(isinstance(f, str) and f for f in a["files"])):
+                raise SystemExit(
+                    f"{d.name}: {a['name']}: files must be a nonempty list of paths")
         cases.append({"id": d.name, "dir": d, "files": files,
                       "product": meta.get("product", False),
                       "context": ctx,
@@ -187,10 +195,10 @@ def default_model(backend):
     return None
 
 
-def review_prompt(case, skill, skill_text, inline_skill):
+def review_prompt(case, files, skill, skill_text, inline_skill):
     ctx = case["context"]
     task = ctx.get("task") or (
-        f"review these files in the current directory: {', '.join(case['files'])}"
+        f"review these files in the current directory: {', '.join(files)}"
     )
     p = f"Apply the {skill} skill to {task}. "
     if ctx.get("background"):
@@ -230,11 +238,11 @@ def stage_source(source, target, timeout):
                    check=True, timeout=timeout)
 
 
-def stage_case(skill, case, workroot, timeout):
+def stage_case(skill, case, files, workroot, timeout):
     ws = Path(tempfile.mkdtemp(dir=workroot))
     for name in SKILL_RESOURCES[skill]:
         shutil.copy(SKILLS_DIR / skill / name, ws)
-    for name in case["files"]:
+    for name in files:
         target = ws / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(case["dir"] / name, target)
@@ -330,12 +338,12 @@ def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
     return "\n".join(texts), err
 
 
-def review(backend, skill, skill_text, case, model, reasoning, timeout, workroot):
+def review(backend, skill, skill_text, case, files, model, reasoning, timeout, workroot):
     try:
-        ws = stage_case(skill, case, workroot, timeout)
+        ws = stage_case(skill, case, files, workroot, timeout)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return "", str(exc)
-    prompt = review_prompt(case, skill, skill_text, inline_skill=backend != "pi")
+    prompt = review_prompt(case, files, skill, skill_text, inline_skill=backend != "pi")
     if backend == "codex":
         sandbox = "workspace-write" if case["product"] else "read-only"
         return codex_call(prompt, model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
@@ -484,8 +492,9 @@ def main(workroot):
 
         def do_review(task):
             c, a, text = task
-            out, err = review(args.backend, skill, text, c, review_model, args.reasoning,
-                              args.timeout, workroot)
+            files = a.get("files") or c["files"]
+            out, err = review(args.backend, skill, text, c, files, review_model,
+                              args.reasoning, args.timeout, workroot)
             (results / f"{c['id']}.{a['name']}.txt").write_text(out)
             return (c["id"], a["name"]), out, err
 
