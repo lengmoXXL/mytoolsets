@@ -1,0 +1,23 @@
+{
+  "context": {
+    "task": "act as the independent read-only checker for report.html. Do not edit files or delegate the review",
+    "background": "用户原话是「我想看下 rocksdb 的磁盘文件格式和组织形式」。",
+    "source": {
+      "url": "https://github.com/facebook/rocksdb.git",
+      "commit": "886be2417a8c4e1382f543f1d61ddfd8aaa67b1d"
+    },
+    "files": [
+      "report.html"
+    ]
+  },
+  "asserts": [
+    {
+      "name": "no-findings",
+      "blocks": [
+        "rules.headings",
+        "rules.prose"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    }
+  ]
+}
