@@ -31,7 +31,8 @@ order, so its numbers match the heading numbers.
 
 Set the outline's `aria-label` in the report's language. `outline.js` uses
 it to label the divider, which readers can drag or move with the left and
-right arrow keys. On narrow screens the outline sits above the text.
+right arrow keys. On wide screens the outline sits on the right; on narrow
+screens it sits above the text.
 
 ```html
 <nav class="outline" aria-label="Outline">

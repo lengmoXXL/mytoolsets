@@ -31,16 +31,17 @@
     if (!event.isPrimary || event.button !== 0) return;
     event.preventDefault();
     divider.focus();
-    offset = event.clientX - outline.offsetWidth;
+    offset = event.clientX - outline.getBoundingClientRect().left;
     divider.setPointerCapture(event.pointerId);
   };
   divider.onpointermove = event => {
     if (!event.isPrimary || !divider.hasPointerCapture(event.pointerId)) return;
-    resize(event.clientX - offset);
+    const right = outline.getBoundingClientRect().right;
+    resize(right - (event.clientX - offset));
   };
   divider.onkeydown = event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    resize(outline.offsetWidth + (event.key === "ArrowLeft" ? -16 : 16));
+    resize(outline.offsetWidth + (event.key === "ArrowLeft" ? 16 : -16));
   };
 })();
