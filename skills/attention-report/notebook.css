@@ -56,6 +56,7 @@ nav.outline + [role="separator"] {
   cursor: col-resize;
   touch-action: none;
   user-select: none;
+  outline: none;
 }
 nav.outline + [role="separator"]::before {
   content: "";
