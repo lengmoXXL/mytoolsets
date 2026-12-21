@@ -285,7 +285,7 @@ marker path { fill: currentColor; }
 
 <h2 id="lsm">LSM 分层与数据流转</h2>
 
-<p>RocksDB 默认用 Leveled Compaction 把每个列族组织成多层 LSM 树（Log-Structured Merge-tree）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L737-L738">include/rocksdb/advanced_options.h:737&#8209;738</a> L0 与 L1 以下采用不同的检索规则。</p>
+<p>RocksDB 默认用 Leveled Compaction 把每个列族组织成多层 LSM 树（Log-Structured Merge-tree）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L737-L738">include/rocksdb/advanced_options.h:737&#8209;738</a> L0 与 L1 及以下采用不同的检索规则。</p>
 
 <h3 id="levels">层与 SST 的关系</h3>
 
@@ -341,13 +341,31 @@ marker path { fill: currentColor; }
 
 <h2 id="wal">WAL 与 WriteBatch</h2>
 
-<p>WAL 在存储上分为两层：逻辑记录是一次写入单元，数据逻辑记录的载荷是序列化 WriteBatch，另有少量元记录；物理记录是块内实际存储的单元，由记录头与一段载荷片段组成，不跨块。</p>
+<p>WAL 在存储上分为两层：逻辑记录是一次写入单元，数据逻辑记录的载荷是序列化 WriteBatch，另有少量元记录；物理记录是 32 KiB 块内实际存储的单元，由记录头与一段载荷片段组成，不跨块。</p>
 
 <p>写 WAL 时，<code>DBImpl::WriteToWAL</code> 直接取 <code>WriteBatch</code> 序列化后的全部字节作为一条逻辑记录交给 <code>log::Writer::AddRecord</code>；DB 内部会把并发写入合并成更大的 WriteBatch，此时一条逻辑记录可包含多个键或列族的操作。<code>AddRecord</code> 负责把逻辑记录装入块，放得下时写成一条完整物理记录，放不下时拆成首片、中片、尾片等多条物理记录跨块存放。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2452">db/db_impl/db_impl_write.cc:2452</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2482">db/db_impl/db_impl_write.cc:2482</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2397-L2437">db/db_impl/db_impl_write.cc:2397&#8209;2437</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L11-L13">docs/components/write_flow/03_wal.md:11&#8209;13</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L120-L142">db/log_writer.cc:120&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L166-L180">db/log_writer.cc:166&#8209;180</a></p>
 
 <h3 id="wal-blocks">WAL 的记录格式</h3>
 
-<p>WAL 使用只追加的 <code>.log</code> 文件，按顺序记录尚未写入 SST 的写入，并在崩溃恢复时重放到 memtable；物理格式是按 32 KiB 分块的日志流，MANIFEST 复用同一日志格式。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L87">file/filename.cc:79&#8209;87</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L37-L40">db/log_writer.h:37&#8209;40</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L54">db/log_format.h:54</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a></p>
+<p>WAL 的物理格式是按 32 KiB 分块的日志流，MANIFEST 复用同一日志格式；WAL 使用只追加的 <code>.log</code> 文件，按顺序记录尚未写入 SST 的写入，并在崩溃恢复时重放到 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L87">file/filename.cc:79&#8209;87</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L37-L40">db/log_writer.h:37&#8209;40</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L54">db/log_format.h:54</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a></p>
+
+<p>WAL 记录分为数据记录与元记录：数据记录承载 WriteBatch；元记录承载压缩设置、列族用户时间戳大小或前驱 WAL 校验信息等元数据。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L33-L48">db/log_format.h:33&#8209;48</a></p>
+
+<p>标准 WAL 物理记录从前往后依次包含 7 字节头和 Payload（载荷），布局如下。</p>
+
+<table>
+  <thead>
+    <tr><th>偏移</th><th>大小</th><th>字段</th><th>含义</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>0</td><td>4 B</td><td>CRC</td><td>对 Type 字节与 payload（载荷）计算的 CRC32C（循环冗余校验），存入前做 mask（掩码）处理。</td></tr>
+    <tr><td>4</td><td>2 B</td><td>Length</td><td>本物理记录 payload 的长度。</td></tr>
+    <tr><td>6</td><td>1 B</td><td>Type</td><td>标准类型：<code>1</code> 完整，<code>2</code> 首片，<code>3</code> 中片，<code>4</code> 尾片，<code>9</code>/<code>10</code>/<code>130</code> 元记录。</td></tr>
+    <tr><td>7</td><td>变长</td><td>Payload</td><td>该物理记录的载荷片段；未压缩的数据记录是 WriteBatch 或其片段，启用压缩时是压缩流片段，元记录由类型决定。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L143-L164">db/log_writer.cc:143&#8209;164</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_reader.cc#L650-L678">db/log_reader.cc:650&#8209;678</a></td></tr>
+  </tbody>
+</table>
+
+<p>标准 WAL 使用 7 字节头。回收式日志通过复用旧日志文件减少分配：按回收头写的记录使用 11 字节头，其中多出 4 字节日志号（log number）。记录中的日志号与当前日志号不一致时，读取端会直接丢弃该记录，避免读到文件上一次生命周期的残留数据；32 位 CRC（循环冗余校验）同时保护该日志号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L22-L61">db/log_format.h:22&#8209;61</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L53-L78">db/log_writer.h:53&#8209;78</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L329-L352">db/log_writer.cc:329&#8209;352</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_reader.cc#L607-L613">db/log_reader.cc:607&#8209;613</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L141">docs/components/write_flow/03_wal.md:141</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1041-L1047">include/rocksdb/options.h:1041&#8209;1047</a></p>
 
 <p>块的固定大小为 32 KiB。标准记录头为 7 字节，块尾剩余空间不足 7 字节时补零并跳至下一块；回收式数据记录的记录头为 11 字节，剩余空间不足 11 字节时同样处理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L56-L61">db/log_format.h:56&#8209;61</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L40-L41">db/log_writer.cc:40&#8209;41</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L120-L142">db/log_writer.cc:120&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L166-L180">db/log_writer.cc:166&#8209;180</a></p>
 
@@ -376,29 +394,15 @@ marker path { fill: currentColor; }
   <figcaption>示意，非按比例：逻辑记录 R0 完整对应一条物理记录；逻辑记录 R1 跨块拆成首片、中片、尾片三条物理记录；图示按 7 字节标准头，块 0 尾部只剩 1–6 字节时补零后换块，回收式数据记录的 11 字节头阈值为 1–10 字节。</figcaption>
 </figure>
 
-<p>标准 WAL 使用 7 字节头。回收式日志通过复用旧日志文件减少分配：按回收头写的记录（数据记录类型 5–8，以及 11、131 两种带回收位的元记录）使用 11 字节头，其中多出 4 字节日志号（log number）。记录中的日志号与当前日志号不一致时，读取端会直接丢弃该记录，避免读到文件上一次生命周期的残留数据；32 位 CRC（循环冗余校验）同时保护该日志号。类型 9、10、130 仍用 7 字节旧式头。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L22-L61">db/log_format.h:22&#8209;61</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L53-L78">db/log_writer.h:53&#8209;78</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L329-L352">db/log_writer.cc:329&#8209;352</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_reader.cc#L607-L613">db/log_reader.cc:607&#8209;613</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L141">docs/components/write_flow/03_wal.md:141</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1041-L1047">include/rocksdb/options.h:1041&#8209;1047</a></p>
-
-<p>除了承载 WriteBatch 的数据记录，日志中还包含以下元记录：</p>
+<p>日志中的元记录包括以下类型：</p>
 <ul>
-  <li>类型 9：设置 WAL 压缩算法；</li>
-  <li>类型 10：记录列族的用户时间戳大小（类型 11 是回收式版本）；</li>
-  <li>类型 130 和 131：保存前驱 WAL 的校验信息（131 是回收式版本）。</li>
+  <li>类型 9（7 字节标准头）：设置 WAL 压缩算法；</li>
+  <li>类型 10（7 字节标准头）：记录列族的用户时间戳大小；</li>
+  <li>类型 11（11 字节回收头）：类型 10 的回收式版本；</li>
+  <li>类型 130（7 字节标准头）：保存前驱 WAL 的校验信息；</li>
+  <li>类型 131（11 字节回收头）：类型 130 的回收式版本。</li>
 </ul>
 <p><a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L33-L48">db/log_format.h:33&#8209;48</a></p>
-
-<p>标准 WAL 物理记录从前往后依次包含 7 字节头和 Payload（载荷），布局如下。</p>
-
-<table>
-  <thead>
-    <tr><th>偏移</th><th>大小</th><th>字段</th><th>含义</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>0</td><td>4 B</td><td>CRC</td><td>对 Type 字节与 payload（载荷）计算的 CRC32C（循环冗余校验），存入前做 mask（掩码）处理。</td></tr>
-    <tr><td>4</td><td>2 B</td><td>Length</td><td>本物理记录 payload 的长度。</td></tr>
-    <tr><td>6</td><td>1 B</td><td>Type</td><td>标准类型：<code>1</code> 完整，<code>2</code> 首片，<code>3</code> 中片，<code>4</code> 尾片，<code>9</code>/<code>10</code>/<code>130</code> 元记录。</td></tr>
-    <tr><td>7</td><td>变长</td><td>Payload</td><td>该物理记录的载荷片段；未压缩的数据记录是 WriteBatch 或其片段，启用压缩时是压缩流片段，元记录由类型决定。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L143-L164">db/log_writer.cc:143&#8209;164</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_reader.cc#L650-L678">db/log_reader.cc:650&#8209;678</a></td></tr>
-  </tbody>
-</table>
 
 <h3 id="writebatch">WriteBatch 记录结构</h3>
 
@@ -441,7 +445,7 @@ varstring  = length: varint32 | bytes</code></pre>
     <tr><td><code>1</code></td><td><code>kComparator</code></td><td>用户比较器名</td><td>长度前缀字符串</td></tr>
     <tr><td><code>2</code></td><td><code>kLogNumber</code></td><td>该列族仍含未刷盘数据的最早日志号，更早的日志在恢复时忽略。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L837-L840">db/column_family.h:837&#8209;840</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/flush_job.cc#L211-L213">db/flush_job.cc:211&#8209;213</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6827-L6829">db/version_set.cc:6827&#8209;6829</a></td><td><code>varint64</code></td></tr>
     <tr><td><code>3</code></td><td><code>kNextFileNumber</code></td><td>下一个可用的文件号</td><td><code>varint64</code></td></tr>
-    <tr><td><code>4</code></td><td><code>kLastSequence</code></td><td>已分配的最大序号</td><td><code>varint64</code></td></tr>
+    <tr><td><code>4</code></td><td><code>kLastSequence</code></td><td>已提交到 MANIFEST 的最大序号<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.h#L2230-L2232">db/version_set.h:2230&#8209;2232</a></td><td><code>varint64</code></td></tr>
     <tr><td><code>6</code></td><td><code>kDeletedFile</code></td><td>从某一层删除一个 SST</td><td><code>varint32</code> 层号、<code>varint64</code> 文件号</td></tr>
     <tr><td><code>103</code></td><td><code>kNewFile4</code></td><td>向某一层新增一个 SST</td><td>层号、文件号、文件大小、key 边界、序号范围、自定义字段</td></tr>
     <tr><td><code>200</code>&nbsp;/&nbsp;<code>201</code>&nbsp;/&nbsp;<code>202</code></td><td><code>kColumnFamily</code> / <code>kColumnFamilyAdd</code> / <code>kColumnFamilyDrop</code></td><td>本条 VersionEdit 所属列族（缺省为 0） / 新建列族 / 删除列族</td><td><code>varint32</code> / 名称 / 无</td></tr>
@@ -515,7 +519,7 @@ varstring  = length: varint32 | bytes</code></pre>
 <h3 id="block">数据块内部</h3>
 
 <figure>
-  <svg viewBox="0 0 600 170" role="img" aria-label="数据块条目是 shared_bytes、unshared_bytes、value_length 三个长度加 key_delta 和 value；块尾是 restart 偏移数组与打包的 DataBlockFooter（restart 数量与特性标志）">
+  <svg viewBox="0 0 600 170" role="img" aria-label="数据块条目是 shared_bytes、unshared_bytes、value_length 三个长度加 key_delta 和 value；块尾是 restart（重启点）偏移数组与打包的 DataBlockFooter（restart 数量与特性标志）">
     <g class="node"><rect x="10" y="26" width="90" height="42"/><text x="55" y="47">shared_bytes</text></g>
     <g class="node"><rect x="100" y="26" width="100" height="42"/><text x="150" y="47">unshared_bytes</text></g>
     <g class="node"><rect x="200" y="26" width="100" height="42"/><text x="250" y="47">value_length</text></g>
@@ -527,7 +531,7 @@ varstring  = length: varint32 | bytes</code></pre>
     <g class="node"><rect x="368" y="112" width="80" height="38"/><text x="408" y="131">…</text></g>
     <g class="node"><rect x="448" y="112" width="132" height="38"/><text x="514" y="131">DataBlockFooter</text></g>
   </svg>
-  <figcaption>默认布局下，条目仅存 key 相对上一条的新增后缀；restart 点保存完整 key，块尾数组记录其偏移，末尾的 DataBlockFooter 记录 restart 数量与特性标志。</figcaption>
+  <figcaption>默认布局下，条目仅存 key 相对上一条的新增后缀；restart 点（重启点）保存完整 key，块尾数组记录其偏移，末尾的 DataBlockFooter 记录 restart 数量与特性标志。</figcaption>
 </figure>
 
 <p>默认布局下，一个条目依次由三个 <code>varint32</code>（<code>shared_bytes</code>、<code>unshared_bytes</code>、<code>value_length</code>）、<code>unshared_bytes</code> 字节的 <code>key_delta</code> 片段和 <code>value</code> 组成。key 以前一条为基准做前缀压缩，仅写入新增后缀；默认每 16 条设置一个 restart 点，此时 <code>shared_bytes = 0</code> 并存储完整 key。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L12-L36">table/block_based/block_builder.cc:12&#8209;36</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L420-L424">include/rocksdb/table.h:420&#8209;424</a></p>
@@ -536,10 +540,10 @@ varstring  = length: varint32 | bytes</code></pre>
 
 <ul>
   <li>低 28 位：restart 点数量；</li>
-  <li>bit 31：hash 索引；</li>
-  <li>bit 29：均匀键；</li>
   <li>bit 28：分离 KV；</li>
-  <li>bit 30：保留位，当前必须为 0。</li>
+  <li>bit 29：均匀键；</li>
+  <li>bit 30：保留位，当前必须为 0；</li>
+  <li>bit 31：hash 索引。</li>
 </ul>
 
 <p>启用分离 KV 存储时，key 与 value 分段存放：每个 restart 区间的首条目在 <code>value_length</code> 后增加 <code>value_offset</code>；values 段位于 restart 数组之前；打包字段前额外写入一个 <code>uint32</code> 的 values 段偏移。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L392-L431">table/block_based/block_builder.cc:392&#8209;431</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L860-L867">include/rocksdb/table.h:860&#8209;867</a></p>

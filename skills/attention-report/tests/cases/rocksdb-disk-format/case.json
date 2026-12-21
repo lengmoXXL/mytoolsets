@@ -8,7 +8,8 @@
     },
     "files": [
       "report-v1.html",
-      "report-v2.html"
+      "report-v2.html",
+      "report-v3.html"
     ]
   },
   "asserts": [
@@ -30,6 +31,30 @@
       "blocks": [
         "rules.headings",
         "rules.prose"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "v2-structured-finding",
+      "files": [
+        "report-v2.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured"
+      ],
+      "expect": "The review reports a Structured finding on the `WAL 与 WriteBatch` section: it flags that the section presents WAL's external role, `.log` file background, or concrete 32 KiB block/record layout before establishing the organizing model of the log stream, record headers/payload, and logical records whose payload is serialized WriteBatch and can be split across blocks (or otherwise fails that model-first order). Replying NO FINDINGS or reporting only unrelated findings fails the assertion."
+    },
+    {
+      "name": "v3-structured-no-findings",
+      "files": [
+        "report-v3.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured"
       ],
       "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
     }
