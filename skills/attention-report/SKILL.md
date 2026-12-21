@@ -38,6 +38,16 @@ description: Turn source material or an existing draft into a focused, self-cont
   and avoid colloquial or metaphorical labels in prose, headings and tables
   ("典型内容", "第一站").
 </block>
+<block name="rules.structured">
+- **Structured.** Use structured description rather than free-form prose:
+  identify the parts of the subject and their relationships first, then present
+  details in a consistent order with parallel wording, lists, tables, or
+  diagrams where they clarify the structure. Open a section with its organizing
+  model (the subject's parts, layers, and relationships) before external role,
+  background, or concrete details; treat that model as the section's answer. If
+  a later paragraph introduces a model needed to understand earlier details,
+  move the model earlier or move those details after it.
+</block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
   stands on its own. Use prose for what the diagram cannot convey.
 - **Code.** Keep code excerpts short. State the commit and link each code
