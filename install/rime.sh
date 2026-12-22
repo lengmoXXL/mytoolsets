@@ -16,7 +16,7 @@ SQUIRREL_VERSION="1.1.2"
 PKG_URL="https://github.com/rime/squirrel/releases/download/${SQUIRREL_VERSION}/Squirrel-${SQUIRREL_VERSION}.pkg"
 # 上游只有滚动 nightly，没有版本号，用 full.zip 的 SHA256 固定内容
 # 查上游最新内容: tools/latest-version.sh rime-ice
-RIME_ICE_SHA256="537dd32713993a0170ae15f99009c6d36776a1185d46eaa94e59fc2e8f541156"
+RIME_ICE_SHA256="736d7ebf56d38c49c4a0a6b030aacf0358a4193178fb87896c3a18b884eb6484"
 RIME_ICE_URL="https://github.com/iDvel/rime-ice/releases/latest/download/full.zip"
 GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
 APP="/Library/Input Methods/Squirrel.app"
