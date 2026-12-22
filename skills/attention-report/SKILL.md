@@ -40,13 +40,15 @@ description: Turn source material or an existing draft into a focused, self-cont
 </block>
 <block name="rules.structured">
 - **Structured.** Use structured description rather than free-form prose:
-  identify the parts of the subject and their relationships first, then present
-  details in a consistent order with parallel wording, lists, tables, or
-  diagrams where they clarify the structure. Open a section with its organizing
-  model (the subject's parts, layers, and relationships) before external role,
-  background, or concrete details; treat that model as the section's answer. If
-  a later paragraph introduces a model needed to understand earlier details,
-  move the model earlier or move those details after it.
+  identify the subject's structure first: what it consists of, how its parts
+  relate, and how a part may contain subparts. Then present details in a
+  consistent order, using lists, tables, or diagrams where they clarify the
+  structure. Open each section with this structure before concrete details; if a
+  later paragraph introduces structure needed to understand earlier details,
+  move it earlier or move those details after it. When a diagram, tree, table,
+  or example presents the structure, introduce it in prose first: state what it
+  shows and how its parts are grouped, and make the following text refer back
+  to and explain those parts and their rules.
 </block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
   stands on its own. Use prose for what the diagram cannot convey.
