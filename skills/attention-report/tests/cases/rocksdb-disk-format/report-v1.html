@@ -8,6 +8,23 @@
 /* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
 
 :root {
+  color-scheme: dark;
+  --paper: #191a1b;
+  --rule: #333536;
+  --ink: #dce3eb;
+  --soft: #8b98a6;
+  --accent: #3994bc;
+  --ok: #6a9955;
+  --warn: #e5c07b;
+  --bad: #f44747;
+  --mark: #4a3f16;
+  --gap: 1.5rem;
+  --outline: 14rem;
+  --half-divider: .5rem;
+  --code: 10px;
+}
+html[data-theme="light"] {
+  color-scheme: light;
   --paper: #fbfaf3;
   --rule: #d5dde6;
   --ink: #2b303b;
@@ -17,10 +34,6 @@
   --warn: #b7791f;
   --bad: #b04a3f;
   --mark: #fdf1b8;
-  --gap: 1.5rem;
-  --outline: 14rem;
-  --half-divider: .5rem;
-  --code: 10px;
 }
 .s1 { --series: var(--accent); }
 .s2 { --series: var(--ok); }
@@ -40,11 +53,31 @@ body {
 /* The hidden arrow-marker svg must not open a blank line above the title. */
 body > svg { display: block; }
 
+.theme-toggle {
+  position: fixed;
+  top: .75rem;
+  right: .75rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 nav.outline {
   position: fixed;
   inset: 0 0 0 auto;
   width: var(--outline);
-  padding: var(--gap) 1rem var(--gap) .5rem;
+  padding: calc(var(--gap) + 2rem) 1rem var(--gap) .5rem;
   line-height: 1.9;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -131,7 +164,7 @@ marker path { fill: currentColor; }
 .legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
 
 @media (max-width: 56rem) {
-  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 0 0 var(--gap); border-left: 0; box-shadow: none; border-bottom: 1px solid var(--rule); }
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 2.5rem 0 var(--gap); border-left: 0; box-shadow: none; border-bottom: 1px solid var(--rule); }
   nav.outline + [role="separator"] { display: none; }
   body { padding-right: 3rem; }
 }
@@ -551,10 +584,39 @@ Record = [32B header: key_len, value_len, expiration, header_crc, blob_crc]
 
 <script>
 (() => {
+  const root = document.documentElement;
+  const themeButton = document.createElement("button");
+  themeButton.type = "button";
+  themeButton.className = "theme-toggle";
+  document.body.append(themeButton);
+  const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
+
+  let dark = true;
+  try {
+    dark = localStorage.getItem("attention-report-theme") !== "light";
+  } catch {}
+  function applyTheme() {
+    if (dark) delete root.dataset.theme;
+    else root.dataset.theme = "light";
+    themeButton.textContent = dark ? "\u2600" : "\u263e";
+    const label = isChinese
+      ? (dark ? "\u5207\u6362\u5230\u6d45\u8272\u4e3b\u9898" : "\u5207\u6362\u5230\u6697\u8272\u4e3b\u9898")
+      : (dark ? "Switch to light theme" : "Switch to dark theme");
+    themeButton.setAttribute("aria-label", label);
+    themeButton.title = label;
+  }
+  applyTheme();
+  themeButton.addEventListener("click", () => {
+    dark = !dark;
+    applyTheme();
+    try {
+      localStorage.setItem("attention-report-theme", dark ? "dark" : "light");
+    } catch {}
+  });
+
   const outline = document.querySelector("nav.outline");
   if (!outline) return;
 
-  const root = document.documentElement;
   const min = 144;
   const divider = document.createElement("div");
   divider.tabIndex = 0;

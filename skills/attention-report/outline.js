@@ -1,8 +1,37 @@
 (() => {
+  const root = document.documentElement;
+  const themeButton = document.createElement("button");
+  themeButton.type = "button";
+  themeButton.className = "theme-toggle";
+  document.body.append(themeButton);
+  const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
+
+  let dark = true;
+  try {
+    dark = localStorage.getItem("attention-report-theme") !== "light";
+  } catch {}
+  function applyTheme() {
+    if (dark) delete root.dataset.theme;
+    else root.dataset.theme = "light";
+    themeButton.textContent = dark ? "\u2600" : "\u263e";
+    const label = isChinese
+      ? (dark ? "\u5207\u6362\u5230\u6d45\u8272\u4e3b\u9898" : "\u5207\u6362\u5230\u6697\u8272\u4e3b\u9898")
+      : (dark ? "Switch to light theme" : "Switch to dark theme");
+    themeButton.setAttribute("aria-label", label);
+    themeButton.title = label;
+  }
+  applyTheme();
+  themeButton.addEventListener("click", () => {
+    dark = !dark;
+    applyTheme();
+    try {
+      localStorage.setItem("attention-report-theme", dark ? "dark" : "light");
+    } catch {}
+  });
+
   const outline = document.querySelector("nav.outline");
   if (!outline) return;
 
-  const root = document.documentElement;
   const min = 144;
   const divider = document.createElement("div");
   divider.tabIndex = 0;

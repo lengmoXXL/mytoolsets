@@ -1,17 +1,18 @@
 # Content elements
 
 A report is plain semantic HTML, the way Markdown would be, and the template
-styles these elements. The only classes are `outline` for the outline, `legend`
-for chart keys, the series classes `s1` to `s4`, and the diagram parts in
-`diagrams.md`; a report adds no other classes and no inline styles. This page
-lists what each element looks like.
+styles these elements. The only report-written classes are `outline` for the
+outline, `legend` for chart keys, the series classes `s1` to `s4`, and the
+diagram parts in `diagrams.md`; `outline.js` also injects the `theme-toggle`
+button. A report adds no other classes and no inline styles. This page lists
+what each element looks like.
 
 | Markdown | HTML | Looks like |
 | --- | --- | --- |
 | `# Title` | `<h1>` | report title, not numbered |
-| `## Section` | `<h2>` | black, bold, numbered 1, 2, 3 |
-| `### Subsection` | `<h3>` | black, bold, numbered 1.1, 1.2 |
-| `#### Detail` | `<h4>` | black, bold, body size, not numbered, not in the outline |
+| `## Section` | `<h2>` | bold, numbered 1, 2, 3 |
+| `### Subsection` | `<h3>` | bold, numbered 1.1, 1.2 |
+| `#### Detail` | `<h4>` | bold, body size, not numbered, not in the outline |
 | paragraph | `<p>` | body text |
 | `- item` | `<ul><li>` | disc, then circle, then square |
 | `1. item` | `<ol><li>` | decimal at every level |
@@ -23,6 +24,13 @@ lists what each element looks like.
 | `[text](url)` | `<a href>` | blue, dotted underline |
 | `==marked==` | `<mark>` | highlighter |
 | `---` | `<hr>` | thin rule |
+
+## Theme
+
+`notebook.css` defines the default dark theme and a light theme selected by
+`data-theme="light"` on `<html>`. `outline.js` adds the theme toggle button in
+the top-right corner and stores the chosen theme; reports do not write the
+button or the theme attribute themselves.
 
 ## Headings and the outline
 

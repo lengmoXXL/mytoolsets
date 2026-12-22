@@ -56,7 +56,8 @@ description: Turn source material or an existing draft into a focused, self-cont
   claim to the exact lines in the remote repository at that commit.
 - **HTML.** Deliver one self-contained file. Copy `notebook.css` verbatim
   into `<style>` in `<head>` and `outline.js` verbatim into `<script>` just
-  before `</body>`. Follow `components.md` for the outline and content
+  before `</body>`; these provide the light/dark themes and the top-right
+  toggle button. Follow `components.md` for the outline and content
   elements and `diagrams.md` for inline SVG.
 
 ## Verify
