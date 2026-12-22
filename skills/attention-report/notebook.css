@@ -134,7 +134,7 @@ pre, code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-
 code { background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 0 .2em; }
 pre { padding: .75rem; border: 1px solid var(--rule); background: color-mix(in srgb, var(--accent) 5%, transparent); overflow-x: auto; }
 pre code { padding: 0; background: none; }
-mark { background: var(--mark); padding: 0 .15em; }
+mark { color: var(--ink); background: var(--mark); padding: 0 .15em; }
 blockquote { padding-left: .75rem; border-left: 3px solid var(--rule); color: var(--soft); }
 hr { margin: var(--gap) 0; border: 0; border-top: 1px solid var(--rule); }
 
