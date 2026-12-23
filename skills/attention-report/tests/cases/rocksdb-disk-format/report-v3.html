@@ -334,16 +334,16 @@ marker path { fill: currentColor; }
 
 <h3 id="levels">层与 SST 的关系</h3>
 
-<p>下图展示层与 SST 文件的范围关系：L0 的多个文件按新旧顺序排列且范围互相重叠；L1、L2 的文件沿 key 从小到大的方向分段排列，正常情况下层内范围不重叠，但相邻文件可能在边界共享同一 user key（用户键）。</p>
+<p>下图展示层与 SST 文件的范围关系：L0 的多个文件按从新到旧排列且范围互相重叠；L1、L2 的文件沿 key 从小到大的方向分段排列，正常情况下层内范围不重叠，但相邻文件可能在边界共享同一 user key（用户键）。</p>
 
 <figure>
-  <svg viewBox="0 0 600 238" role="img" aria-label="L0 文件范围互相重叠；L1 和 L2 通常按 key 顺序排列且范围不重叠，边界可能共享同一 user key（用户键）">
+  <svg viewBox="0 0 600 238" role="img" aria-label="L0 文件范围互相重叠，按从新到旧排列；L1 和 L2 通常按 key 顺序排列且范围不重叠，边界可能共享同一 user key（用户键）">
     <path class="edge" d="M100 26H570"/>
     <text class="label" x="335" y="14">key 小 → 大</text>
     <text class="label" x="48" y="85">L0 重叠</text>
-    <g class="node"><rect x="120" y="40" width="330" height="26"/><text x="285" y="53">F15（较旧）</text></g>
+    <g class="node"><rect x="100" y="40" width="210" height="26"/><text x="205" y="53">F21（最新）</text></g>
     <g class="node"><rect x="190" y="72" width="300" height="26"/><text x="340" y="85">F18</text></g>
-    <g class="node"><rect x="100" y="104" width="210" height="26"/><text x="205" y="117">F21（最新）</text></g>
+    <g class="node"><rect x="120" y="104" width="330" height="26"/><text x="285" y="117">F15（较旧）</text></g>
     <text class="label" x="48" y="164">L1 通常不重叠</text>
     <g class="node"><rect x="100" y="150" width="115" height="28"/><text x="157" y="164">F10</text></g>
     <g class="node"><rect x="215" y="150" width="125" height="28"/><text x="277" y="164">F11</text></g>
@@ -356,10 +356,10 @@ marker path { fill: currentColor; }
     <g class="node"><rect x="380" y="194" width="100" height="28"/><text x="430" y="208">F08</text></g>
     <g class="node"><rect x="480" y="194" width="90" height="28"/><text x="525" y="208">F09</text></g>
   </svg>
-  <figcaption>L0 文件范围互相重叠；L1、L2 内文件按 key 顺序分段，正常情况下范围不重叠。</figcaption>
+  <figcaption>L0 文件范围互相重叠，按从新到旧排列；L1、L2 内文件按 key 顺序分段，正常情况下范围不重叠。</figcaption>
 </figure>
 
-<p>图中 L0 文件范围允许重叠，因此 Flush 直接产出 L0 文件后，点查必须逐一检查落在范围内的 L0 文件，并按新旧顺序扫描；找到普通值或删除标记即可返回，遇到 merge operand（合并操作数）则继续向更旧的文件收集操作数或查找基准值。L1 及以下由 Compaction 维持层内有序，文件范围通常不重叠，点查可以二分定位到一个候选文件。例外是相邻文件可能在边界共享同一 user key（用户键），例如 merge operand 或快照阻止合并；这时点查还要检查同层后续文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L11-L24">docs/components/read_flow/05_sst_file_lookup.md:11&#8209;24</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L30-L32">docs/components/read_flow/05_sst_file_lookup.md:30&#8209;32</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L84-L93">docs/components/read_flow/05_sst_file_lookup.md:84&#8209;93</a></p>
+<p>图中 L0 文件范围允许重叠，因此 Flush 直接产出 L0 文件后，点查必须按从新到旧的顺序逐一检查落在范围内的 L0 文件；找到普通值或删除标记即可返回，遇到 merge operand（合并操作数）则继续向更旧的文件收集操作数或查找基准值。L1 及以下由 Compaction 维持层内有序，文件范围通常不重叠，点查可以二分定位到一个候选文件。例外是相邻文件可能在边界共享同一 user key（用户键），例如 merge operand 或快照阻止合并；这时点查还要检查同层后续文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L11-L24">docs/components/read_flow/05_sst_file_lookup.md:11&#8209;24</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L30-L32">docs/components/read_flow/05_sst_file_lookup.md:30&#8209;32</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L84-L93">docs/components/read_flow/05_sst_file_lookup.md:84&#8209;93</a></p>
 
 <p>默认一共 7 层，L0 到 L6；L0 文件数达到 4 会触发 L0 Compaction。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L555-L556">include/rocksdb/advanced_options.h:555&#8209;556</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L261-L264">include/rocksdb/options.h:261&#8209;264</a> 如果按固定层目标计算，L1 的容量上限是 256 MiB，之后每层乘 10，Compaction 输出单个 SST 的目标大小是 64 MiB。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L300-L312">include/rocksdb/options.h:300&#8209;312</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L574-L586">include/rocksdb/advanced_options.h:574&#8209;586</a> 但当前默认打开 <code>level_compaction_dynamic_level_bytes</code>：空库先将数据合并至最底层，再随着容量增长逐层向上启用，所以实际非空层通常从最底层向上扩展，L1 未必立即包含文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L605-L624">include/rocksdb/advanced_options.h:605&#8209;624</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L683-L689">include/rocksdb/advanced_options.h:683&#8209;689</a></p>
 
@@ -367,10 +367,10 @@ marker path { fill: currentColor; }
 
 <h3 id="lifecycle">从写入到合并</h3>
 
-<p>下图展示一条写入从进入系统到合并至更深层的链路：写入依次经过 WAL 与 memtable 这条写入路径，再经 Flush 生成 L0 SST，并由后台 Compaction 合并至 L1+ 的更深层。</p>
+<p>下图展示一条写入从进入系统到合并至更深层的链路：开启 WAL 时，写入先追加至 WAL，再写入 memtable；memtable 经 Flush 生成 L0 SST，并由后台 Compaction 合并至 L1 及以下。</p>
 
 <figure>
-  <svg viewBox="0 0 600 94" role="img" aria-label="开启 WAL 时，写入先进入 WAL，再进入 memtable；memtable 经 Flush 生成 L0 SST，再经 Compaction 合并至更深的层（L1 起）">
+  <svg viewBox="0 0 600 94" role="img" aria-label="开启 WAL 时，写入先进入 WAL，再进入 memtable；memtable 经 Flush 生成 L0 SST，再经 Compaction 合并至更深的层（L1 及以下）">
     <g class="node"><rect x="6" y="24" width="90" height="46" rx="4"/><text x="51" y="47">写入 / 删除</text></g>
     <path class="edge" d="M98 47H112" marker-end="url(#arrow)"/>
     <g class="node"><rect x="116" y="24" width="122" height="46" rx="4"/><text x="177" y="39">WAL (.log)<tspan x="177" dy="16">先追加</tspan></text></g>
@@ -379,12 +379,12 @@ marker path { fill: currentColor; }
     <path class="edge" d="M368 47H382" marker-end="url(#arrow)"/>
     <g class="node"><rect x="386" y="24" width="94" height="46" rx="4"/><text x="433" y="39">L0 SST<tspan x="433" dy="16">Flush 落盘</tspan></text></g>
     <path class="edge" d="M482 47H498" marker-end="url(#arrow)"/>
-    <g class="node"><rect x="500" y="24" width="94" height="46" rx="4"/><text x="547" y="39">L1+ SST<tspan x="547" dy="16">Compaction</tspan></text></g>
+    <g class="node"><rect x="500" y="24" width="94" height="46" rx="4"/><text x="547" y="39">L1 及以下<tspan x="547" dy="16">Compaction</tspan></text></g>
   </svg>
-  <figcaption>开启 WAL 时，一条写入先追加至 WAL，再写入 memtable；memtable 经 Flush 生成 L0 SST，后台 Compaction 将文件合并至更深的层（L1 起）。</figcaption>
+  <figcaption>开启 WAL 时，一条写入先追加至 WAL，再写入 memtable；memtable 经 Flush 生成 L0 SST，后台 Compaction 将文件合并至 L1 及以下。</figcaption>
 </figure>
 
-<p>图中的写入链路有两个持久化提交点。第一处是 WAL：开启 WAL 时，<code>WriteOptions::sync</code> 决定是否在返回前同步刷盘，但写入顺序总是先 WAL、后 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L2946-L2964">include/rocksdb/options.h:2946&#8209;2964</a> 第二处是 SST 元数据的持久化：Flush 或 Compaction 生成新文件后，RocksDB 将新增文件、删除文件及各自所属层号编码为 VersionEdit，追加至 MANIFEST 并同步落盘；仍在读旧文件的 SuperVersion（某一时刻的 LSM 视图）持有旧版本引用，版本更新后不再被引用的文件由 <code>DeleteObsoleteFiles</code> 清理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6672-L6681">db/version_set.cc:6672&#8209;6681</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6696-L6698">db/version_set.cc:6696&#8209;6698</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6705-L6711">db/version_set.cc:6705&#8209;6711</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L266-L283">db/version_edit.cc:266&#8209;283</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L137-L142">db/column_family.h:137&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L942-L950">db/db_impl/db_impl_files.cc:942&#8209;950</a></p>
+<p>写入链路有两个持久化提交点。第一处是 WAL：开启 WAL 时，<code>WriteOptions::sync</code> 决定是否在返回前同步刷盘，但写入顺序总是先 WAL、后 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L2946-L2964">include/rocksdb/options.h:2946&#8209;2964</a> 第二处是 SST 元数据的持久化：Flush 或 Compaction 生成新文件后，RocksDB 将新增文件、删除文件及各自所属层号编码为 VersionEdit，追加至 MANIFEST 并同步落盘；仍在读旧文件的 SuperVersion（某一时刻的 LSM 视图）持有旧版本引用，版本更新后不再被引用的文件由 <code>DeleteObsoleteFiles</code> 清理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6672-L6681">db/version_set.cc:6672&#8209;6681</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6696-L6698">db/version_set.cc:6696&#8209;6698</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6705-L6711">db/version_set.cc:6705&#8209;6711</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L266-L283">db/version_edit.cc:266&#8209;283</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L137-L142">db/column_family.h:137&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L942-L950">db/db_impl/db_impl_files.cc:942&#8209;950</a></p>
 
 <p>所有列族共用一个 MANIFEST：重建 MANIFEST 时，同一个 <code>WriteCurrentStateToManifest</code> 循环将每个列族的当前状态写入同一个日志；每个列族则各自持有 memtable 与当前 Version（自己的分层 SST 视图）。WAL 可以交错写入多个列族；带列族的 WriteBatch 记录通过列族 id 区分，默认列族记录的类型已隐含列族 0。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L8535-L8644">db/version_set.cc:8535&#8209;8644</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L461-L470">db/column_family.h:461&#8209;470</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/09_crash_recovery.md#L75">docs/components/write_flow/09_crash_recovery.md:75</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch.cc#L10-L24">db/write_batch.cc:10&#8209;24</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch.cc#L888-L892">db/write_batch.cc:888&#8209;892</a></p>
 
@@ -396,7 +396,7 @@ marker path { fill: currentColor; }
 
 <h3 id="wal-blocks">WAL 的记录格式</h3>
 
-<p>WAL 的物理格式是按 32 KiB 分块的日志流，MANIFEST 复用同一日志格式；WAL 使用只追加的 <code>.log</code> 文件，按顺序记录尚未写入 SST 的写入，并在崩溃恢复时重放到 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L87">file/filename.cc:79&#8209;87</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L37-L40">db/log_writer.h:37&#8209;40</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L54">db/log_format.h:54</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a></p>
+<p>WAL 的物理格式是按 32 KiB 分块的日志流，MANIFEST 复用同一日志格式；默认配置下，WAL 使用只追加的 <code>.log</code> 文件，按顺序记录尚未写入 SST 的写入，并在崩溃恢复时重放到 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L87">file/filename.cc:79&#8209;87</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L37-L40">db/log_writer.h:37&#8209;40</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L54">db/log_format.h:54</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a></p>
 
 <p>WAL 记录分为数据记录与元记录：数据记录承载 WriteBatch；元记录承载压缩设置、列族用户时间戳大小或前驱 WAL 校验信息等元数据。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L33-L48">db/log_format.h:33&#8209;48</a></p>
 

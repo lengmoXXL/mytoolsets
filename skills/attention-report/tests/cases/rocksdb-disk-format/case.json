@@ -9,7 +9,8 @@
     "files": [
       "report-v1.html",
       "report-v2.html",
-      "report-v3.html"
+      "report-v3.html",
+      "report-v4.html"
     ]
   },
   "asserts": [
@@ -39,6 +40,7 @@
       "files": [
         "report-v2.html"
       ],
+      "context": "Review only the `WAL 与 WriteBatch` section of report-v2.html (from `<h2 id=\"wal\">` up to the next `<h2>` heading); report findings only within that section using the file's original line numbers.",
       "blocks": [
         "rules.headings",
         "rules.prose",
@@ -55,6 +57,33 @@
         "rules.headings",
         "rules.prose",
         "rules.structured"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "v4-no-findings",
+      "files": [
+        "report-v4.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured",
+        "rules.detail"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "v4-lsm-no-findings",
+      "files": [
+        "report-v4.html"
+      ],
+      "context": "Review only the `LSM 分层与数据流转` section of report-v4.html (from `<h2 id=\"lsm\">` up to the next `<h2>` heading); report findings only within that section using the file's original line numbers.",
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured",
+        "rules.detail"
       ],
       "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
     }

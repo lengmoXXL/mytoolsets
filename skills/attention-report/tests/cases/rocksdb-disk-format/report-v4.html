@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RocksDB 磁盘文件格式与组织</title>
+<style>
+/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+
+:root {
+  color-scheme: dark;
+  --paper: #191a1b;
+  --rule: #333536;
+  --ink: #dce3eb;
+  --soft: #8b98a6;
+  --accent: #3994bc;
+  --ok: #6a9955;
+  --warn: #e5c07b;
+  --bad: #f44747;
+  --mark: #4a3f16;
+  --gap: 1.5rem;
+  --outline: 14rem;
+  --half-divider: .5rem;
+  --code: 10px;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --paper: #fbfaf3;
+  --rule: #d5dde6;
+  --ink: #2b303b;
+  --soft: #5d6675;
+  --accent: #2f5d9b;
+  --ok: #3d7a57;
+  --warn: #b7791f;
+  --bad: #b04a3f;
+  --mark: #fdf1b8;
+}
+.s1 { --series: var(--accent); }
+.s2 { --series: var(--ok); }
+.s3 { --series: var(--warn); }
+.s4 { --series: var(--bad); }
+
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  --side: max(3rem, calc((100% - var(--outline) - 64rem) / 2));
+  padding: var(--gap) calc(var(--outline) + var(--side)) var(--gap) var(--side);
+  color: var(--ink);
+  font: 14px/1.8 "TsangerYunHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", sans-serif;
+  counter-reset: h2;
+}
+/* The hidden arrow-marker svg must not open a blank line above the title. */
+body > svg { display: block; }
+
+.theme-toggle {
+  position: fixed;
+  top: .75rem;
+  right: .75rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+nav.outline {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: var(--outline);
+  padding: calc(var(--gap) + 2rem) 1rem var(--gap) .5rem;
+  line-height: 1.9;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  /* Keep the outline content outside the divider's drag area. */
+  border-left: var(--half-divider) solid var(--paper);
+  box-shadow: -1px 0 var(--rule);
+}
+nav.outline + [role="separator"] {
+  position: fixed;
+  inset: 0 calc(var(--outline) - var(--half-divider)) 0 auto;
+  z-index: 1;
+  width: calc(2 * var(--half-divider));
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+nav.outline + [role="separator"]::before {
+  content: "";
+  width: 4px;
+  height: 2.5rem;
+  border-radius: 2px;
+  background: var(--rule);
+}
+nav.outline + [role="separator"]:is(:hover, :active, :focus-visible)::before {
+  background: var(--accent);
+}
+nav.outline ol { padding: 0; list-style: none; counter-reset: item; }
+nav.outline ol ol { padding-left: .5rem; }
+nav.outline li { position: relative; padding-left: 1em; counter-increment: item; }
+/* Only the arrow folds a section; the checkbox must not take clicks meant for the link. */
+nav.outline input { position: absolute; opacity: 0; pointer-events: none; }
+nav.outline label { position: absolute; left: 0; width: 1em; cursor: pointer; }
+nav.outline label::before { content: "\25B8"; }
+nav.outline input:checked + label::before { content: "\25BE"; }
+nav.outline input:focus-visible + label { outline: 2px solid var(--accent); }
+nav.outline input:not(:checked) ~ ol { display: none; }
+nav.outline a { display: block; color: var(--ink); text-decoration: none; }
+nav.outline a::before { content: counters(item, ".") " "; }
+nav.outline a:hover { color: var(--accent); text-decoration: underline; }
+
+h1, h2, h3, h4 { margin: var(--gap) 0 .5rem; line-height: 1.4; color: var(--ink); font-weight: 700; }
+h1 { margin-top: 0; font-size: 1.6rem; }
+h2 { font-size: 1.25rem; counter-increment: h2; counter-reset: h3; }
+h3 { font-size: 1.05rem; counter-increment: h3; }
+h2::before { content: counter(h2) " "; }
+h3::before { content: counter(h2) "." counter(h3) " "; }
+h2, h3 { scroll-margin-top: var(--gap); }
+
+:where(p, ul, ol, blockquote, pre) { margin: 0; }
+:where(p, ul, ol, blockquote, pre, table) + :where(p, ul, ol, blockquote, pre, table) { margin-top: .75rem; }
+ul, ol { padding-left: 1.5rem; }
+ul ul { list-style: circle; }
+ul ul ul { list-style: square; }
+a { color: var(--accent); text-decoration: underline dotted; }
+/* Code: monospace, two font sizes below the 14px body. */
+pre, code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; font-size: var(--code); line-height: 1.6; }
+code { background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 0 .2em; }
+pre { padding: .75rem; border: 1px solid var(--rule); background: color-mix(in srgb, var(--accent) 5%, transparent); overflow-x: auto; }
+pre code { padding: 0; background: none; }
+mark { color: var(--ink); background: var(--mark); padding: 0 .15em; }
+blockquote { padding-left: .75rem; border-left: 3px solid var(--rule); color: var(--soft); }
+hr { margin: var(--gap) 0; border: 0; border-top: 1px solid var(--rule); }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .25rem .6rem; border: 1px solid var(--rule); text-align: left; }
+th { font-weight: 700; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--accent) 3%, transparent); }
+
+figure { margin: var(--gap) auto; max-width: 48rem; }
+figure svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); color: var(--ink); }
+figcaption { color: var(--soft); font-size: .9em; }
+
+.node rect, .node circle { fill: var(--paper); stroke: currentColor; }
+.node text, .label { fill: currentColor; font-size: 13px; text-anchor: middle; dominant-baseline: middle; }
+.edge { fill: none; stroke: currentColor; }
+.bar { fill: var(--series, var(--accent)); }
+.line { fill: none; stroke: var(--series, var(--accent)); stroke-width: 2; }
+marker path { fill: currentColor; }
+.legend { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0 0; font-size: .875em; color: var(--soft); }
+.legend span::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .3em; border: 1px solid var(--ink); background: var(--series, var(--accent)); }
+
+@media (max-width: 56rem) {
+  nav.outline { position: static; width: auto; margin-bottom: var(--gap); padding: 2.5rem 0 var(--gap); border-left: 0; box-shadow: none; border-bottom: 1px solid var(--rule); }
+  nav.outline + [role="separator"] { display: none; }
+  body { padding-right: 3rem; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker>
+</defs></svg>
+
+<nav class="outline" aria-label="目录">
+  <ol>
+    <li>
+      <input type="checkbox" id="o-files" checked aria-label="折叠目录与文件">
+      <label for="o-files"></label><a href="#files">目录与文件</a>
+      <ol>
+        <li><a href="#tree">DB 目录结构</a></li>
+        <li><a href="#roles">文件角色与生命周期</a></li>
+      </ol>
+    </li>
+    <li>
+      <input type="checkbox" id="o-lsm" checked aria-label="折叠 LSM 分层与数据流转">
+      <label for="o-lsm"></label><a href="#lsm">LSM 分层与数据流转</a>
+      <ol>
+        <li><a href="#levels">层与 SST 的关系</a></li>
+        <li><a href="#lifecycle">从写入到合并</a></li>
+      </ol>
+    </li>
+    <li>
+      <input type="checkbox" id="o-wal" checked aria-label="折叠 WAL 与 WriteBatch">
+      <label for="o-wal"></label><a href="#wal">WAL 与 WriteBatch</a>
+      <ol>
+        <li><a href="#wal-blocks">WAL 的记录格式</a></li>
+        <li><a href="#writebatch">WriteBatch 记录结构</a></li>
+      </ol>
+    </li>
+    <li>
+      <input type="checkbox" id="o-manifest" checked aria-label="折叠 MANIFEST 与 CURRENT">
+      <label for="o-manifest"></label><a href="#manifest">MANIFEST 与 CURRENT</a>
+      <ol>
+        <li><a href="#versionedit">VersionEdit 编码格式</a></li>
+        <li><a href="#current">CURRENT 与版本切换</a></li>
+      </ol>
+    </li>
+    <li>
+      <input type="checkbox" id="o-sst" checked aria-label="折叠 SST 文件格式">
+      <label for="o-sst"></label><a href="#sst">SST 文件格式</a>
+      <ol>
+        <li><a href="#sst-layout">文件整体布局</a></li>
+        <li><a href="#block">数据块内部</a></li>
+        <li><a href="#footer">Footer 与格式版本</a></li>
+      </ol>
+    </li>
+    <li><a href="#blob">可选的大值文件</a></li>
+  </ol>
+</nav>
+
+<h1>RocksDB 磁盘文件格式与组织</h1>
+
+<p>依据 <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/README.md">facebook/rocksdb @ 886be241</a>（<code>main</code>，2026-12-18）。下文的格式、默认值与行号都按这个提交，并讨论默认的 Leveled Compaction（分层合并）与 BlockBasedTable（块式表）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L737-L738">include/rocksdb/advanced_options.h:737&#8209;738</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L320-L324">include/rocksdb/options.h:320&#8209;324</a></p>
+
+<blockquote>
+<p>一个 RocksDB 数据库由一组目录放置的不同类别文件组成，可按目录与路径、数据文件、版本指针、命名与表属性四部分理解：</p>
+<ul>
+  <li><strong>目录与路径：</strong>默认配置下，一个 RocksDB 数据库对应一个普通目录。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L935-L954">include/rocksdb/options.h:935&#8209;954</a> 也可以用 <code>wal_dir</code> 将 WAL（Write-Ahead Log，预写日志）存放至其他目录，或用 <code>cf_paths</code>、<code>db_paths</code> 将 SST（SSTable，Sorted String Table，写入后不可变的有序表）分散至多个目录。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L326-L338">include/rocksdb/options.h:326&#8209;338</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L914-L938">include/rocksdb/options.h:914&#8209;938</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L948-L954">include/rocksdb/options.h:948&#8209;954</a></li>
+  <li><strong>数据文件：</strong>数据最终写入若干 SST 文件，SST 文件写入后不可变。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/index.md#L5">docs/components/write_flow/index.md:5</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L7">docs/components/write_flow/03_wal.md:7</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/metadata.h#L138">include/rocksdb/metadata.h:138</a> 开启 WAL 时，新写入先记录到 WAL，再写入 memtable（内存表）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L1465-L1514">db/db_impl/db_impl_write.cc:1465&#8209;1514</a></li>
+  <li><strong>版本指针：</strong>MANIFEST（版本变更日志）记录当前 SST 文件及其所属层号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L266-L283">db/version_edit.cc:266&#8209;283</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> CURRENT 指向 MANIFEST。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L465-L496">file/filename.cc:465&#8209;496</a></li>
+  <li><strong>命名与表属性：</strong>SST 文件名只由编号和扩展名组成，不含层号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L67-L71">file/filename.cc:67&#8209;71</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L114-L120">file/filename.cc:114&#8209;120</a> 权威层号记录在 MANIFEST 中。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> Properties 块（表属性块）保存比较器名、条目数、数据块与索引块大小等表属性。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table_properties.h#L282-L294">include/rocksdb/table_properties.h:282&#8209;294</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table_properties.h#L329">include/rocksdb/table_properties.h:329</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table_properties.h#L453">include/rocksdb/table_properties.h:453</a> 其中可能带一份创建时的层号记录，仅供参考。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table_properties.h#L417-L425">include/rocksdb/table_properties.h:417&#8209;425</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/meta_blocks.cc#L298-L300">table/meta_blocks.cc:298&#8209;300</a></li>
+</ul>
+</blockquote>
+
+<h2 id="files">目录与文件</h2>
+
+<p>DB 目录中的文件按职责分为几组：版本与元数据文件（CURRENT、MANIFEST、OPTIONS、IDENTITY），日志与表数据文件（WAL、SST，以及大值文件 Blob），以及运行支撑文件（LOCK、LOG、LOG.old.*）；临时与辅助文件单独归为一类，WAL 归档时可出现 <code>archive/</code> 子目录。默认配置下，RocksDB 不按层建立子目录，所有 SST 文件（Sorted String Table，有序表文件）位于同一目录。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L935-L938">include/rocksdb/options.h:935&#8209;938</a> 文件编号来自一个全局递增的 <code>file number</code>，数据文件统一写成 6 位零填充编号加扩展名，例如 <code>000015.sst</code>。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.h#L1727-L1728">db/version_set.h:1727&#8209;1728</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L67-L71">file/filename.cc:67&#8209;71</a></p>
+
+<h3 id="tree">DB 目录结构</h3>
+
+<p>下面的目录树按上述分组展示默认配置下的文件布局：根目录包含版本与元数据文件、WAL 与 SST 数据文件、运行支撑文件；启用 WAL 归档时另有 <code>archive/</code> 子目录。各文件后的注释标出角色，示例编号包含在文件名中。</p>
+
+<pre><code>db/
+├── CURRENT                 # 一行文本：MANIFEST-000007
+├── MANIFEST-000007         # 版本变更日志，由 CURRENT 指向
+├── OPTIONS-000012          # 可读的配置快照（INI 文本）
+├── IDENTITY                # 这个数据库的唯一标识
+├── 000013.log              # 当前 WAL（Write-Ahead Log，预写日志）
+├── 000015.sst              # L0 文件
+├── 000018.sst              # L0 文件
+├── 000016.sst              # L1 文件
+├── 000017.sst              # L1 文件
+├── LOCK                    # 进程互斥锁
+├── LOG                     # 运行日志（文本，供人排查）
+├── LOG.old.1790000000000   # 轮转生成的旧运行日志
+└── archive/
+    └── 000009.log          # 已归档的旧 WAL（启用归档时）</code></pre>
+
+<p>目录树中的编号都是示意，不代表真实顺序。数据文件共用 6 位零填充命名：WAL 用 <code>.log</code>，SST 用 <code>.sst</code>（也接受 LevelDB 的 <code>.ldb</code>），大值文件用 <code>.blob</code>；MANIFEST 与 OPTIONS 也带 6 位编号，而 CURRENT、IDENTITY、LOCK、LOG 在默认配置下使用固定名字。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L32-L35">file/filename.cc:32&#8209;35</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L67-L71">file/filename.cc:67&#8209;71</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L97">file/filename.cc:79&#8209;97</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L114-L120">file/filename.cc:114&#8209;120</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L167-L183">file/filename.cc:167&#8209;183</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L204-L213">file/filename.cc:204&#8209;213</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L230-L238">file/filename.cc:230&#8209;238</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L298-L300">file/filename.cc:298&#8209;300</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L445-L447">file/filename.cc:445&#8209;447</a></p>
+
+<p>存储路径可以分置：<code>wal_dir</code> 指定 WAL 目录，<code>cf_paths</code> 或 <code>db_paths</code> 指定 SST 目录；MANIFEST 和 CURRENT 始终位于 DB 根目录。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L326-L338">include/rocksdb/options.h:326&#8209;338</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L935-L954">include/rocksdb/options.h:935&#8209;954</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L167-L181">file/filename.cc:167&#8209;181</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L477-L484">file/filename.cc:477&#8209;484</a></p>
+
+<h3 id="roles">文件角色与生命周期</h3>
+
+<p>下表按上述分组逐项列出各文件的角色、关系与生命周期：先是版本与元数据文件，接着是日志与表数据文件，然后是运行支撑文件，最后是临时文件。</p>
+
+<table>
+  <thead>
+    <tr><th>文件</th><th>角色</th><th>关系与生命周期</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>CURRENT</code></td>
+      <td>纯文本入口，内容只有一行 <code>MANIFEST&#8209;000007\n</code>。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/manifest_ops.cc#L31-L50">manifest_ops.cc:31&#8209;50</a></td>
+      <td>读取当前版本时首先读取的文件，内容不带路径前缀。切换 MANIFEST 时整文件原子替换。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L465-L496">filename.cc:465&#8209;496</a></td>
+    </tr>
+    <tr>
+      <td><code>MANIFEST&#8209;NNNNNN</code></td>
+      <td>版本变更日志，每条记录是一个 VersionEdit（版本编辑记录）；覆盖所有列族的文件集合、层号、文件号、序号与日志号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L783-L787">version_edit.h:783&#8209;787</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L229-L321">version_edit.cc:229&#8209;321</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L39-L82">version_edit.h:39&#8209;82</a></td>
+      <td>CURRENT 指向当前的 MANIFEST。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L460-L496">filename.cc:460&#8209;496</a> 通常追加；达到或超过阈值后写新 MANIFEST，再切换 CURRENT。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6551-L6567">version_set.cc:6551&#8209;6567</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6633-L6650">version_set.cc:6633&#8209;6650</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6719-L6729">version_set.cc:6719&#8209;6729</a></td>
+    </tr>
+    <tr>
+      <td><code>OPTIONS&#8209;NNNNNN</code></td>
+      <td>当前 DB、各列族与表工厂的配置快照，按 INI 分节明文保存。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/options/options_parser.cc#L90-L127">options_parser.cc:90&#8209;127</a></td>
+      <td>默认按文件编号取最新的 OPTIONS 文件；开启实验性选项 <code>track_<wbr>options_<wbr>file_<wbr>number_<wbr>in_<wbr>manifest</code> 后，MANIFEST 才用 <code>kCommitted<wbr>Options<wbr>FileNumber</code> 记录已提交的文件号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1698-L1720">options.h:1698&#8209;1720</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L8222-L8253">db_impl.cc:8222&#8209;8253</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L80">version_edit.h:80</a> 配置变化或打开 DB 时写新编号；清理时保留最近两个编号的文件作回退，当前编号另行保留。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L2977-L2981">db_impl_open.cc:2977&#8209;2981</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L2201-L2202">db_impl.cc:2201&#8209;2202</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L2554-L2555">db_impl.cc:2554&#8209;2555</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L8318-L8326">db_impl.cc:8318&#8209;8326</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L8541-L8545">db_impl.cc:8541&#8209;8545</a></td>
+    </tr>
+    <tr>
+      <td><code>IDENTITY</code></td>
+      <td>用于历史兼容的数据库唯一 ID 文件；默认同时将 <code>db_id</code> 写入 MANIFEST（<code>write_<wbr>dbid_<wbr>to_<wbr>manifest=true</code>），注释已将 IDENTITY 标为逐步淘汰的旧做法。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1686-L1696">options.h:1686&#8209;1696</a></td>
+      <td>不参与版本指针；打开 DB 时与 MANIFEST 中的 <code>db_id</code> 核对。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L988-L1011">db_impl_files.cc:988&#8209;1011</a> 文件缺失、损坏或与 MANIFEST 不一致时重写，没有已知 ID 时生成新 ID；<code>write_<wbr>identity_<wbr>file=false</code> 时不再写，恢复成功后删除旧文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L1013-L1031">db_impl_files.cc:1013&#8209;1031</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L2861-L2865">db_impl_open.cc:2861&#8209;2865</a></td>
+    </tr>
+    <tr>
+      <td><code>NNNNNN.log</code></td>
+      <td>WAL 顺序追加 WriteBatch（写批次），保存 memtable（内存表）落盘前的写入，用于崩溃恢复。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">03_wal.md:5&#8209;9</a></td>
+      <td>MANIFEST 记录各列族当前仍依赖的日志号；恢复时按日志号排序重放。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/09_crash_recovery.md#L11-L21">09_crash_recovery.md:11&#8209;21</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6577-L6581">db/version_set.cc:6577&#8209;6581</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L8610-L8613">db/version_set.cc:8610&#8209;8613</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L41">db/version_edit.h:41</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L829-L834">db/version_edit.h:829&#8209;834</a> memtable 切换时，若当前 WAL 非空则创建新 WAL；旧 WAL 在引用它的 memtable 刷盘提交后变为待回收，满足 <code>recycle_log_file_num</code> 等条件时进入复用列表，否则删除；未复用的旧 WAL 在 <code>WAL_ttl_seconds</code> 或 <code>WAL_size_limit_MB</code> 非零时先归档到 <code>archive/</code> 再按阈值删除，默认不归档直接删除。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L85-L95">03_wal.md:85&#8209;95</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L455-L470">db_impl_files.cc:455&#8209;470</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1041-L1052">options.h:1041&#8209;1052</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1173-L1191">options.h:1173&#8209;1191</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L106-L112">filename.cc:106&#8209;112</a></td>
+    </tr>
+    <tr>
+      <td><code>NNNNNN.sst</code></td>
+      <td>按键排序的有序表文件，构建完成后不再修改；默认格式是 BlockBasedTable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/table_builder.h#L245-L246">table_builder.h:245&#8209;246</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L320-L324">options.h:320&#8209;324</a></td>
+      <td>MANIFEST 中 VersionEdit 的 <code>kNewFile4</code>（tag 103）字段记录文件所属的层号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L373-L383">version_edit.cc:373&#8209;383</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L52-L54">version_edit.h:52&#8209;54</a> 版本切换后不再被引用的旧文件由 <code>Delete<wbr>Obsolete<wbr>Files</code> 清理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L942-L950">db_impl_files.cc:942&#8209;950</a></td>
+    </tr>
+    <tr>
+      <td><code>NNNNNN.blob</code></td>
+      <td>可选的 BlobDB 大值文件；SST 中对应位置存放 Blob 索引，value 本身存放在 <code>.blob</code> 文件中。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L57-L58">dbformat.h:57&#8209;58</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_index.h#L23-L24">blob_index.h:23&#8209;24</a></td>
+      <td>BlobIndex 记录文件号、偏移、大小与压缩类型。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_index.h#L23-L46">blob_index.h:23&#8209;46</a> 启用 Blob 文件时可由 Flush（刷盘）、Compaction（合并）、恢复（Recovery）或直接写入（<code>enable_blob_direct_write</code>）写出；默认存放于列族路径下。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/builder.cc#L249-L261">builder.cc:249&#8209;261</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/compaction/compaction_job.cc#L1845-L1864">compaction_job.cc:1845&#8209;1864</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/compaction/compaction_job.cc#L3370-L3371">compaction_job.cc:3370&#8209;3371</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L2225-L2250">db_impl_open.cc:2225&#8209;2250</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L2314-L2319">db_impl_open.cc:2314&#8209;2319</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L1239-L1276">advanced_options.h:1239&#8209;1276</a></td>
+    </tr>
+    <tr>
+      <td><code>LOCK</code></td>
+      <td>读写打开 DB 时获取的文件锁，阻止另一个进程同时以读写方式打开同一数据库；只读打开不获取锁，可有多个只读实例同时打开。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L456-L467">db_impl_open.cc:456&#8209;467</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/db.h#L310-L320">include/rocksdb/db.h:310&#8209;320</a></td>
+      <td>按固定文件名直接打开。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L183">file/filename.cc:183</a> 进程持有期间有效；进程退出后锁释放。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/env.h#L413-L420">include/rocksdb/env.h:413&#8209;420</a></td>
+    </tr>
+    <tr>
+      <td><code>LOG</code>、<code>LOG.old.*</code></td>
+      <td>运行日志（<code>Logger</code> 的输出），记录 RocksDB 运行时的诊断信息，不是数据文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/env.h#L1400-L1405">env.h:1400&#8209;1405</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L204-L213">filename.cc:204&#8209;213</a></td>
+      <td>不参与数据恢复。默认启动时把已有 <code>LOG</code> 重命名为带时间戳的 <code>LOG.old.*</code>；设置 <code>max_log_file_size</code> 或 <code>log_file_time_to_roll</code> 时按大小或时间轮转。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/logging/auto_roll_logger.cc#L316-L335">auto_roll_logger.cc:316&#8209;335</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1021-L1034">include/rocksdb/options.h:1021&#8209;1034</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L215-L228">filename.cc:215&#8209;228</a></td>
+    </tr>
+    <tr>
+      <td><code>*.dbtmp</code></td>
+      <td>元数据临时文件，后缀为 <code>.dbtmp</code>。文件系统不支持原子替换契约时，CURRENT、IDENTITY、OPTIONS 先写临时文件再重命名；支持时直接原子写最终文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L30">filename.cc:30</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L240-L245">filename.cc:240&#8209;245</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.h#L180-L186">filename.h:180&#8209;186</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/file_util.h#L184-L204">file_util.h:184&#8209;204</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L501-L531">filename.cc:501&#8209;531</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L8304-L8382">db_impl.cc:8304&#8209;8382</a></td>
+      <td>不记录在任何版本记录中。完成写入并重命名后不再存在；崩溃后可能遗留。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L489-L496">filename.cc:489&#8209;496</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/file_util.cc#L422-L459">file/file_util.cc:422&#8209;459</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/file_util.h#L170-L182">file/file_util.h:170&#8209;182</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L792-L805">db_impl_files.cc:792&#8209;805</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>表中的临时文件之外，<code>OpenAndCompact</code> 执行远程 Compaction 时，其辅助路径下产生 Compaction 输出文件；启用 <code>OpenAndCompactOptions::allow_resumption</code>（默认关闭，且与输出哈希校验不兼容）时，还会产生 <code>COMPACTION_PROGRESS-*</code> 进度文件。此外，<code>METADB-&lt;n&gt;</code> 是嵌套的辅助数据库目录。它们都不改变主数据的组织方式。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/db.h#L462-L498">include/rocksdb/db.h:462&#8209;498</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L3799-L3809">include/rocksdb/options.h:3799&#8209;3809</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L248-L255">file/filename.cc:248&#8209;255</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L291-L296">file/filename.cc:291&#8209;296</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_secondary.cc#L1664-L1670">db_impl_secondary.cc:1664&#8209;1670</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_secondary.cc#L1708-L1713">db_impl_secondary.cc:1708&#8209;1713</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_secondary.cc#L1917-L1923">db_impl_secondary.cc:1917&#8209;1923</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_secondary.cc#L2247-L2249">db_impl_secondary.cc:2247&#8209;2249</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_secondary.cc#L2356-L2359">db_impl_secondary.cc:2356&#8209;2359</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_test.cc#L4422-L4448">db/db_test.cc:4422&#8209;4448</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl.cc#L8032-L8033">db_impl.cc:8032&#8209;8033</a></p>
+
+<h2 id="lsm">LSM 分层与数据流转</h2>
+
+<p>RocksDB 默认用 Leveled Compaction 把每个列族组织成多层 LSM 树（Log-Structured Merge-tree）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L737-L738">include/rocksdb/advanced_options.h:737&#8209;738</a> L0 与 L1 及以下采用不同的检索规则。</p>
+
+<h3 id="levels">层与 SST 的关系</h3>
+
+<p>下图展示层与 SST 文件的范围关系：L0 的多个文件按从新到旧排列且范围互相重叠；L1、L2 的文件沿 key 从小到大的方向分段排列，正常情况下层内范围不重叠，但相邻文件可能在边界共享同一 user key（用户键）。</p>
+
+<figure>
+  <svg viewBox="0 0 600 238" role="img" aria-label="L0 文件范围互相重叠，按从新到旧排列；L1 和 L2 通常按 key 顺序排列且范围不重叠，边界可能共享同一 user key（用户键）">
+    <path class="edge" d="M100 26H570"/>
+    <text class="label" x="335" y="14">key 小 → 大</text>
+    <text class="label" x="48" y="85">L0 重叠</text>
+    <g class="node"><rect x="100" y="40" width="210" height="26"/><text x="205" y="53">F21（最新）</text></g>
+    <g class="node"><rect x="190" y="72" width="300" height="26"/><text x="340" y="85">F18</text></g>
+    <g class="node"><rect x="120" y="104" width="330" height="26"/><text x="285" y="117">F15（较旧）</text></g>
+    <text class="label" x="48" y="164">L1 通常不重叠</text>
+    <g class="node"><rect x="100" y="150" width="115" height="28"/><text x="157" y="164">F10</text></g>
+    <g class="node"><rect x="215" y="150" width="125" height="28"/><text x="277" y="164">F11</text></g>
+    <g class="node"><rect x="340" y="150" width="115" height="28"/><text x="397" y="164">F12</text></g>
+    <g class="node"><rect x="455" y="150" width="115" height="28"/><text x="512" y="164">F13</text></g>
+    <text class="label" x="48" y="208">L2 通常不重叠</text>
+    <g class="node"><rect x="100" y="194" width="85" height="28"/><text x="142" y="208">F05</text></g>
+    <g class="node"><rect x="185" y="194" width="100" height="28"/><text x="235" y="208">F06</text></g>
+    <g class="node"><rect x="285" y="194" width="95" height="28"/><text x="332" y="208">F07</text></g>
+    <g class="node"><rect x="380" y="194" width="100" height="28"/><text x="430" y="208">F08</text></g>
+    <g class="node"><rect x="480" y="194" width="90" height="28"/><text x="525" y="208">F09</text></g>
+  </svg>
+  <figcaption>L0 文件范围互相重叠，按从新到旧排列；L1、L2 内文件按 key 顺序分段，正常情况下范围不重叠。</figcaption>
+</figure>
+
+<p>图中 L0 文件范围允许重叠，因此 Flush 直接产出 L0 文件后，点查必须按从新到旧的顺序逐一检查落在范围内的 L0 文件；找到普通值或删除标记即可返回，遇到 merge operand（合并操作数）则继续向更旧的文件收集操作数或查找基准值。L1 及以下由 Compaction 维持层内有序，文件范围通常不重叠，点查可以二分定位到一个候选文件。例外是相邻文件可能在边界共享同一 user key（用户键），例如 merge operand 或快照阻止合并；这时点查还要检查同层后续文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L11-L24">docs/components/read_flow/05_sst_file_lookup.md:11&#8209;24</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L30-L32">docs/components/read_flow/05_sst_file_lookup.md:30&#8209;32</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/read_flow/05_sst_file_lookup.md#L84-L93">docs/components/read_flow/05_sst_file_lookup.md:84&#8209;93</a></p>
+
+<p>默认一共 7 层，L0 到 L6；L0 文件数达到 4 会触发 L0 Compaction。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L555-L556">include/rocksdb/advanced_options.h:555&#8209;556</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L261-L264">include/rocksdb/options.h:261&#8209;264</a> 如果按固定层目标计算，L1 的容量上限是 256 MiB，之后每层乘 10，Compaction 输出单个 SST 的目标大小是 64 MiB。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L300-L312">include/rocksdb/options.h:300&#8209;312</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L574-L586">include/rocksdb/advanced_options.h:574&#8209;586</a> 但当前默认打开 <code>level_compaction_dynamic_level_bytes</code>：空库先将数据合并至最底层，再随着容量增长逐层向上启用，所以实际非空层通常从最底层向上扩展，L1 未必立即包含文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L605-L624">include/rocksdb/advanced_options.h:605&#8209;624</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L683-L689">include/rocksdb/advanced_options.h:683&#8209;689</a></p>
+
+<p>文件名不含层号，权威层号仅记录在 MANIFEST 中。<code>000015.sst</code> 的 <code>15</code> 只是全局文件号；它当前属于哪一层，由 MANIFEST 中对应的 VersionEdit 记录，具体是 <code>kNewFile4</code> 中的 <code>level</code> 字段。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L114-L120">file/filename.cc:114&#8209;120</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> 另外，Flush、Compaction 和恢复（Recovery）生成 SST 时，会将创建时的层号与是否最底层写入 Properties 块的 <code>rocksdb.lsm.info.at.creation</code>；这个字段只用于调试和分析，文件经 trivial move（只改元数据、不改写文件的轻量移动）移动至其他层后不会改写，所以可能与当前层不符，不能当作权威归属。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L1628-L1652">table/block_based/block_based_table_builder.cc:1628&#8209;1652</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/meta_blocks.cc#L298-L300">table/meta_blocks.cc:298&#8209;300</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/table_properties.cc#L531-L532">table/table_properties.cc:531&#8209;532</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table_properties.h#L417-L425">include/rocksdb/table_properties.h:417&#8209;425</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/metadata.h#L105-L107">include/rocksdb/metadata.h:105&#8209;107</a></p>
+
+<h3 id="lifecycle">从写入到合并</h3>
+
+<p>下图展示一条写入从进入系统到合并至更深层的链路：开启 WAL 时，写入先追加至 WAL，再写入 memtable；memtable 经 Flush 生成 L0 SST，并由后台 Compaction 合并至 L1 及以下。</p>
+
+<figure>
+  <svg viewBox="0 0 600 94" role="img" aria-label="开启 WAL 时，写入先进入 WAL，再进入 memtable；memtable 经 Flush 生成 L0 SST，再经 Compaction 合并至更深的层（L1 及以下）">
+    <g class="node"><rect x="6" y="24" width="90" height="46" rx="4"/><text x="51" y="47">写入 / 删除</text></g>
+    <path class="edge" d="M98 47H112" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="116" y="24" width="122" height="46" rx="4"/><text x="177" y="39">WAL (.log)<tspan x="177" dy="16">先追加</tspan></text></g>
+    <path class="edge" d="M240 47H254" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="258" y="24" width="108" height="46" rx="4"/><text x="312" y="39">memtable<tspan x="312" dy="16">再更新</tspan></text></g>
+    <path class="edge" d="M368 47H382" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="386" y="24" width="94" height="46" rx="4"/><text x="433" y="39">L0 SST<tspan x="433" dy="16">Flush 落盘</tspan></text></g>
+    <path class="edge" d="M482 47H498" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="500" y="24" width="94" height="46" rx="4"/><text x="547" y="39">L1 及以下<tspan x="547" dy="16">Compaction</tspan></text></g>
+  </svg>
+  <figcaption>开启 WAL 时，一条写入先追加至 WAL，再写入 memtable；memtable 经 Flush 生成 L0 SST，后台 Compaction 将文件合并至 L1 及以下。</figcaption>
+</figure>
+
+<p>写入链路有两个持久化提交点。第一处是 WAL：开启 WAL 时，<code>WriteOptions::sync</code> 决定是否在返回前同步刷盘，但写入顺序总是先 WAL、后 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L2946-L2964">include/rocksdb/options.h:2946&#8209;2964</a> 第二处是 SST 元数据的持久化：Flush 或 Compaction 生成新文件后，RocksDB 将新增文件、删除文件及各自所属层号编码为 VersionEdit，追加至 MANIFEST 并同步落盘；仍在读旧文件的 SuperVersion（某一时刻的 LSM 视图）持有旧版本引用，版本更新后不再被引用的文件由 <code>DeleteObsoleteFiles</code> 清理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6672-L6681">db/version_set.cc:6672&#8209;6681</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6696-L6698">db/version_set.cc:6696&#8209;6698</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6705-L6711">db/version_set.cc:6705&#8209;6711</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L266-L283">db/version_edit.cc:266&#8209;283</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L379-L383">db/version_edit.cc:379&#8209;383</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L137-L142">db/column_family.h:137&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_files.cc#L942-L950">db/db_impl/db_impl_files.cc:942&#8209;950</a></p>
+
+<p>所有列族共用一个 MANIFEST：重建 MANIFEST 时，同一个 <code>WriteCurrentStateToManifest</code> 循环将每个列族的当前状态写入同一个日志；每个列族则各自持有 memtable 与当前 Version（自己的分层 SST 视图）。WAL 可以交错写入多个列族。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L8535-L8644">db/version_set.cc:8535&#8209;8644</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L461-L470">db/column_family.h:461&#8209;470</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/09_crash_recovery.md#L75">docs/components/write_flow/09_crash_recovery.md:75</a></p>
+
+<h2 id="wal">WAL 与 WriteBatch</h2>
+
+<p>WAL 在存储上分为两层：逻辑记录是一次写入单元，数据逻辑记录的载荷是序列化 WriteBatch，另有少量元记录；物理记录是 32 KiB 块内实际存储的单元，由记录头与一段载荷片段组成，不跨块。</p>
+
+<p>写 WAL 时，<code>DBImpl::WriteToWAL</code> 直接取 <code>WriteBatch</code> 序列化后的全部字节作为一条逻辑记录交给 <code>log::Writer::AddRecord</code>；DB 内部会把并发写入合并成更大的 WriteBatch，此时一条逻辑记录可包含多个键或列族的操作。<code>AddRecord</code> 负责把逻辑记录装入块，放得下时写成一条完整物理记录，放不下时拆成首片、中片、尾片等多条物理记录跨块存放。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2452">db/db_impl/db_impl_write.cc:2452</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2482">db/db_impl/db_impl_write.cc:2482</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_write.cc#L2397-L2437">db/db_impl/db_impl_write.cc:2397&#8209;2437</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L11-L13">docs/components/write_flow/03_wal.md:11&#8209;13</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L120-L142">db/log_writer.cc:120&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L166-L180">db/log_writer.cc:166&#8209;180</a></p>
+
+<h3 id="wal-blocks">WAL 的记录格式</h3>
+
+<p>WAL 的物理格式是按 32 KiB 分块的日志流，MANIFEST 复用同一日志格式；默认配置下，WAL 使用只追加的 <code>.log</code> 文件，按顺序记录尚未写入 SST 的写入，并在崩溃恢复时重放到 memtable。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L79-L87">file/filename.cc:79&#8209;87</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L37-L40">db/log_writer.h:37&#8209;40</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L5-L9">docs/components/write_flow/03_wal.md:5&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L54">db/log_format.h:54</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a></p>
+
+<p>WAL 记录分为数据记录与元记录：数据记录承载 WriteBatch；元记录承载压缩设置、列族用户时间戳大小或前驱 WAL 校验信息等元数据。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L33-L48">db/log_format.h:33&#8209;48</a></p>
+
+<p>标准 WAL 物理记录从前往后依次包含 7 字节头和 Payload（载荷），布局如下。</p>
+
+<table>
+  <thead>
+    <tr><th>偏移</th><th>大小</th><th>字段</th><th>含义</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>0</td><td>4 B</td><td>CRC</td><td>对 Type 字节与 payload（载荷）计算的 CRC32C（循环冗余校验），存入前做 mask（掩码）处理。</td></tr>
+    <tr><td>4</td><td>2 B</td><td>Length</td><td>本物理记录 payload 的长度。</td></tr>
+    <tr><td>6</td><td>1 B</td><td>Type</td><td>标准类型：<code>1</code> 完整，<code>2</code> 首片，<code>3</code> 中片，<code>4</code> 尾片，<code>9</code>/<code>10</code>/<code>130</code> 元记录。</td></tr>
+    <tr><td>7</td><td>变长</td><td>Payload</td><td>该物理记录的载荷片段；未压缩的数据记录是 WriteBatch 或其片段，启用压缩时是压缩流片段，元记录由类型决定。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L143-L164">db/log_writer.cc:143&#8209;164</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_reader.cc#L650-L678">db/log_reader.cc:650&#8209;678</a></td></tr>
+  </tbody>
+</table>
+
+<p>回收式日志通过复用旧日志文件减少分配：按回收头写的记录使用 11 字节头，比标准 7 字节头多出 4 字节日志号（log number），32 位 CRC（循环冗余校验）同时保护该日志号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L22-L61">db/log_format.h:22&#8209;61</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.h#L53-L78">db/log_writer.h:53&#8209;78</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L329-L352">db/log_writer.cc:329&#8209;352</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/03_wal.md#L141">docs/components/write_flow/03_wal.md:141</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L1041-L1047">include/rocksdb/options.h:1041&#8209;1047</a></p>
+
+<p>块的固定大小为 32 KiB。标准记录头为 7 字节，块尾剩余空间不足 7 字节时补零并跳至下一块；回收式数据记录的记录头为 11 字节，剩余空间不足 11 字节时同样处理。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L56-L61">db/log_format.h:56&#8209;61</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L40-L41">db/log_writer.cc:40&#8209;41</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L120-L142">db/log_writer.cc:120&#8209;142</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L166-L180">db/log_writer.cc:166&#8209;180</a></p>
+
+<p>未启用 WAL 压缩时，分片规则如下：</p>
+<ul>
+  <li>整条逻辑记录可放入当前块：标准数据记录使用类型 <code>1</code>，回收式数据记录使用类型 <code>5</code>；</li>
+  <li>无法放入但当前块至少能容纳记录头：标准数据记录依次使用类型 <code>2</code> 首片（填满当前块）、类型 <code>3</code> 中片（填满所在块）、类型 <code>4</code> 尾片（从下一块开头继续）；回收式数据记录依次使用类型 <code>6</code>–<code>8</code>。</li>
+</ul>
+
+<p>下图按未压缩、7 字节标准头展示逻辑记录如何落入物理块：R0 与 R2 各是一条完整物理记录，R1 跨块拆成首片、中片、尾片；块 0 尾部剩余空间不足 7 字节时补零后换块。</p>
+
+<figure>
+  <svg viewBox="0 0 600 132" role="img" aria-label="示意（非按比例）：逻辑记录 R0 完整写入一条物理记录；逻辑记录 R1 跨块拆成首片、中片、尾片三条物理记录；按 7 字节标准头示意，块 0 尾部只剩 1 到 6 字节时补零并换块">
+    <text class="label" x="81" y="18">块 0（32 KiB）</text>
+    <text class="label" x="227" y="18">块 1（32 KiB）</text>
+    <text class="label" x="373" y="18">块 2（32 KiB）</text>
+    <text class="label" x="519" y="18">块 3（32 KiB）</text>
+    <g class="node"><rect x="14" y="34" width="124" height="64"/><text x="76" y="66">R0 完整</text></g>
+    <g class="node"><rect x="138" y="34" width="10" height="64"/></g>
+    <text class="label" x="81" y="116">尾部补零 1–6 B</text>
+    <g class="node"><rect x="160" y="34" width="134" height="64"/><text x="227" y="66">R1 首片</text></g>
+    <g class="node"><rect x="306" y="34" width="134" height="64"/><text x="373" y="66">R1 中片</text></g>
+    <g class="node"><rect x="452" y="34" width="72" height="64"/><text x="488" y="66">R1 尾片</text></g>
+    <g class="node"><rect x="524" y="34" width="62" height="64"/><text x="555" y="66">R2 完整</text></g>
+  </svg>
+  <figcaption>示意，非按比例：逻辑记录 R0 完整对应一条物理记录；逻辑记录 R1 跨块拆成首片、中片、尾片三条物理记录；图示按 7 字节标准头，块 0 尾部只剩 1–6 字节时补零后换块，回收式数据记录的 11 字节头阈值为 1–10 字节。</figcaption>
+</figure>
+
+<p>启用 WAL 压缩时，图示的填满块分片排布不再适用，但块尾补零换块规则仍适用：写入器先压缩逻辑记录，再按压缩流分片，片段能否放入当前块及片段边界由压缩后的数据决定。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L143-L180">db/log_writer.cc:143&#8209;180</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_writer.cc#L227">db/log_writer.cc:227</a></p>
+
+<p>日志中的元记录包括以下类型：</p>
+<ul>
+  <li>类型 9（7 字节标准头）：设置 WAL 压缩算法；</li>
+  <li>类型 10（7 字节标准头）：记录列族的用户时间戳大小；</li>
+  <li>类型 11（11 字节回收头）：类型 10 的回收式版本；</li>
+  <li>类型 130（7 字节标准头）：保存前驱 WAL 的校验信息；</li>
+  <li>类型 131（11 字节回收头）：类型 130 的回收式版本。</li>
+</ul>
+<p><a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/log_format.h#L33-L48">db/log_format.h:33&#8209;48</a></p>
+
+<h3 id="writebatch">WriteBatch 记录结构</h3>
+
+<p>WriteBatch 是 WAL 数据逻辑记录的载荷，结构分为固定头与其后的记录序列；每条记录由操作类型、可选列族 id 与字段组成，字符串字段使用长度前缀的 <code>varstring</code>。整体结构如下：<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch.cc#L10-L36">db/write_batch.cc:10&#8209;36</a></p>
+
+<pre><code>WriteBatch = sequence: fixed64 | count: fixed32 | records...
+record     = type: u8 | [cf_id: varint32] | fields...
+varstring  = length: varint32 | bytes</code></pre>
+
+<p>代码块中的前 12 字节是固定头：8 字节起始序号，4 字节 <code>count</code>（写入条目计数）；之后是连续的记录。每条记录首先写入 1 字节操作类型；带列族的版本随后写入 <code>varint32</code>（变长 32 位整数）类型的列族 id；其余字段均使用长度前缀的 <code>varstring</code>。prepare、commit、rollback 等控制记录同样追加在记录序列中，但不计入 <code>count</code>。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch.cc#L10-L36">db/write_batch.cc:10&#8209;36</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch.cc#L1208-L1297">db/write_batch.cc:1208&#8209;1297</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/write_batch_internal.h#L81-L82">db/write_batch_internal.h:81&#8209;82</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/util/coding.h#L213-L216">util/coding.h:213&#8209;216</a></p>
+
+<p>下表列出常见用户操作，按操作名称、默认列族/带列族类型编号以及类型之后的字段分组。</p>
+
+<table>
+  <thead>
+    <tr><th>操作</th><th>类型（默认列族 / 带列族）</th><th>类型之后的字段</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Put</td><td><code>1</code>&nbsp;/&nbsp;<code>5</code></td><td><code>[cf_id]</code>、key、value</td></tr>
+    <tr><td>Delete</td><td><code>0</code>&nbsp;/&nbsp;<code>4</code></td><td><code>[cf_id]</code>、key</td></tr>
+    <tr><td>Merge</td><td><code>2</code>&nbsp;/&nbsp;<code>6</code></td><td><code>[cf_id]</code>、key、value</td></tr>
+    <tr><td>DeleteRange</td><td><code>0xF</code>&nbsp;/&nbsp;<code>0xE</code></td><td><code>[cf_id]</code>、起始 key、结束 key</td></tr>
+    <tr><td>SingleDelete</td><td><code>0x7</code>&nbsp;/&nbsp;<code>0x8</code></td><td><code>[cf_id]</code>、key</td></tr>
+  </tbody>
+</table>
+
+<p>表中是常见的用户操作；完整枚举还包括 prepare、commit、rollback 等 WAL 专用控制类型，表中的数值来自 <code>ValueType</code> 枚举定义。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L40-L58">db/dbformat.h:40&#8209;58</a></p>
+
+<h2 id="manifest">MANIFEST 与 CURRENT</h2>
+
+<p>MANIFEST 复用 WAL 的日志格式，载荷改为 VersionEdit：<code>CreateManifestWriter</code> 直接返回一个 <code>log::Writer</code>，并关闭日志回收与压缩。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7352-L7356">db/version_set.cc:7352&#8209;7356</a> 因此 32 KiB 分块、7 字节头及首片/中片/尾片规则同样适用，区别仅在于每条记录承载的内容。</p>
+
+<h3 id="versionedit">VersionEdit 编码格式</h3>
+
+<p>一条 VersionEdit 是若干字段的拼接：每个字段以 <code>varint32</code> 的 tag（标签）开头，后面跟该 tag 规定的字段。数值多用 <code>varint64</code>，字符串和 key 边界用长度前缀字节串；并非每个字段都带长度，所以解析必须依据 tag 的结构（schema）进行。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L229-L283">db/version_edit.cc:229&#8209;283</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L285-L321">db/version_edit.cc:285&#8209;321</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L693-L706">db/version_edit.cc:693&#8209;706</a></p>
+
+<p>下表列出常见 VersionEdit tag，按 tag 编号、常量名、含义与后随字段分组；未列出的可扩展 tag 见下文。</p>
+
+<table>
+  <thead>
+    <tr><th>tag</th><th>常量</th><th>含义</th><th>后随字段</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>1</code></td><td><code>kComparator</code></td><td>用户比较器名</td><td>长度前缀字符串</td></tr>
+    <tr><td><code>2</code></td><td><code>kLogNumber</code></td><td>该列族仍含未刷盘数据的最早日志号，更早的日志在恢复时忽略。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/column_family.h#L837-L840">db/column_family.h:837&#8209;840</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/flush_job.cc#L211-L213">db/flush_job.cc:211&#8209;213</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6827-L6829">db/version_set.cc:6827&#8209;6829</a></td><td><code>varint64</code></td></tr>
+    <tr><td><code>3</code></td><td><code>kNextFileNumber</code></td><td>下一个可用的文件号</td><td><code>varint64</code></td></tr>
+    <tr><td><code>4</code></td><td><code>kLastSequence</code></td><td>已提交到 MANIFEST 的最大序号。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.h#L2230-L2232">db/version_set.h:2230&#8209;2232</a></td><td><code>varint64</code></td></tr>
+    <tr><td><code>6</code></td><td><code>kDeletedFile</code></td><td>从某一层删除一个 SST</td><td><code>varint32</code> 层号、<code>varint64</code> 文件号</td></tr>
+    <tr><td><code>103</code></td><td><code>kNewFile4</code></td><td>向某一层新增一个 SST</td><td>层号、文件号、文件大小、key 边界、序号范围、自定义字段</td></tr>
+    <tr><td><code>200</code>&nbsp;/&nbsp;<code>201</code>&nbsp;/&nbsp;<code>202</code></td><td><code>kColumnFamily</code> / <code>kColumnFamilyAdd</code> / <code>kColumnFamilyDrop</code></td><td>本条 VersionEdit 所属列族（缺省为 0） / 新建列族 / 删除列族</td><td><code>varint32</code> / 名称 / 无</td></tr>
+    <tr><td><code>400</code>&nbsp;/&nbsp;<code>401</code></td><td><code>kBlobFileAddition</code> / <code>kBlobFileGarbage</code></td><td>新增 Blob 文件 / 记录失效大值统计</td><td>Blob 文件号、blob 数量、总字节数、校验方法、校验值及结束标记 / Blob 文件号、失效 blob 数量、失效字节数及结束标记。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_file_addition.cc#L33-L48">db/blob/blob_file_addition.cc:33&#8209;48</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_file_garbage.cc#L33-L46">db/blob/blob_file_garbage.cc:33&#8209;46</a></td></tr>
+  </tbody>
+</table>
+
+<p>完整枚举还包含 WAL 增删、DB id、选项文件号、子任务进度等可向前兼容的 tag；旧版本读到带安全忽略（safe-ignore）位（<code>kTagSafeIgnoreMask</code>）的未知 tag 时可以跳过。这类未知 tag 后紧跟一个 <code>varint32</code> 字段长度及对应字节的字段，解码时按长度跳过。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.h#L39-L82">db/version_edit.h:39&#8209;82</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L1077-L1093">db/version_edit.cc:1077&#8209;1093</a></p>
+
+<p><code>kNewFile4</code> 完整编码 SST 的元信息，末尾用一组“tag + 长度 + 内容”的自定义字段承载路径 id、创建时间、校验和、温度、唯一 id 等扩展信息，最后写入终止 tag。下方代码块按字段顺序展示该编码：层号、文件号、文件大小、起止内部键、起止序号、自定义字段序列与终止 tag。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L373-L403">db/version_edit.cc:373&#8209;403</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L410-L521">db/version_edit.cc:410&#8209;521</a></p>
+
+<pre><code>kNewFile4 (tag 103)
+  level: varint32
+  file_number: varint64
+  file_size: varint64
+  smallest_internal_key: length-prefixed bytes
+  largest_internal_key:  length-prefixed bytes
+  smallest_seqno: varint64
+  largest_seqno:  varint64
+  custom fields:  (varint32 tag, varint32 size, bytes)...
+  terminator:    varint32 tag</code></pre>
+
+<p>代码块中，起止内部键给出文件的键范围，起止序号给出序号范围。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L373-L403">db/version_edit.cc:373&#8209;403</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit.cc#L410-L521">db/version_edit.cc:410&#8209;521</a></p>
+
+<h3 id="current">CURRENT 与版本切换</h3>
+
+<p>CURRENT 只有一行文本：<code>MANIFEST-NNNNNN\n</code>，不带目录前缀。读取时先要求末尾有换行；去掉换行后先由 <code>ParseFileName</code> 校验为同目录下的 MANIFEST 文件名（类型为 <code>kDescriptorFile</code>），再与 DB 目录拼接为完整路径，因此不能通过路径分隔符或 <code>..</code> 指向目录外文件。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/manifest_ops.cc#L31-L50">db/manifest_ops.cc:31&#8209;50</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L167-L173">file/filename.cc:167&#8209;173</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L319-L368">file/filename.cc:319&#8209;368</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L465-L468">file/filename.cc:465&#8209;468</a></p>
+
+<p>MANIFEST 通常只追加新 VersionEdit；当大小达到或超过阈值时，RocksDB 新建一个 MANIFEST，把当前全部列族的状态写成快照，再追加触发本次切换的编辑。新文件 sync 后，<code>SetCurrentFile</code> 更新 CURRENT：文件系统支持原子替换契约时直接原子写入，并在写前同步 DB 目录；否则经 <code>.dbtmp</code> 临时文件重命名。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6545-L6552">db/version_set.cc:6545&#8209;6552</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6577-L6582">db/version_set.cc:6577&#8209;6582</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6633-L6650">db/version_set.cc:6633&#8209;6650</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6672-L6703">db/version_set.cc:6672&#8209;6703</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6696-L6698">db/version_set.cc:6696&#8209;6698</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6705-L6711">db/version_set.cc:6705&#8209;6711</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L6719-L6727">db/version_set.cc:6719&#8209;6727</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.h#L129">file/filename.h:129</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.h#L180-L186">file/filename.h:180&#8209;186</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L30">file/filename.cc:30</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L185-L187">file/filename.cc:185&#8209;187</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L475-L496">file/filename.cc:475&#8209;496</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/file_util.h#L184-L204">file/file_util.h:184&#8209;204</a></p>
+
+<figure>
+  <svg viewBox="0 0 600 86" role="img" aria-label="新 MANIFEST 写入并同步落盘后，原子替换 CURRENT，新版本才生效">
+    <g class="node"><rect x="10" y="14" width="128" height="54" rx="4"/><text x="74" y="32">写新 MANIFEST-N<tspan x="74" dy="16">快照 + 本次编辑</tspan></text></g>
+    <path class="edge" d="M140 41H156" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="158" y="14" width="128" height="54" rx="4"/><text x="222" y="41">sync 落盘</text></g>
+    <path class="edge" d="M288 41H304" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="306" y="14" width="128" height="54" rx="4"/><text x="370" y="32">原子替换<tspan x="370" dy="16">CURRENT</tspan></text></g>
+    <path class="edge" d="M436 41H452" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="454" y="14" width="128" height="54" rx="4"/><text x="518" y="32">新版本生效<tspan x="518" dy="16">旧文件待回收</tspan></text></g>
+  </svg>
+  <figcaption>新 MANIFEST 落盘后，才通过原子替换使 CURRENT 指向新 MANIFEST；替换前崩溃，旧 CURRENT 仍指向完整的旧 MANIFEST。</figcaption>
+</figure>
+
+<p>打开 DB 的恢复过程与上图的版本切换相接，分为两个阶段：</p>
+
+<ol>
+  <li>MANIFEST 重放：<code>VersionSet::Recover</code> 先读 CURRENT 找到 MANIFEST，重放其中的 VersionEdit，重建每个列族的文件集合与层号，并恢复 DB 级文件号与序号状态（包括下一个文件号、已分配序号、最新可见序号以及已提交到 MANIFEST 的序号）。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_set.cc#L7641-L7646">db/version_set.cc:7641&#8209;7646</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit_handler.cc#L471-L495">db/version_edit_handler.cc:471&#8209;495</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit_handler.cc#L24-L66">db/version_edit_handler.cc:24&#8209;66</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit_handler.cc#L222-L240">db/version_edit_handler.cc:222&#8209;240</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/version_edit_handler.cc#L535-L560">db/version_edit_handler.cc:535&#8209;560</a></li>
+  <li>WAL 重放：<code>DBImpl</code> 的恢复流程收集 WAL 目录中的日志文件并按日志号排序，再交给 <code>DBImpl::RecoverLogFiles</code> 依次重放仍然有效的 <code>.log</code>，补齐未刷盘的写入。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L890-L901">db/db_impl/db_impl_open.cc:890&#8209;901</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_open.cc#L1238-L1240">db/db_impl/db_impl_open.cc:1238&#8209;1240</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/docs/components/write_flow/09_crash_recovery.md#L11-L21">docs/components/write_flow/09_crash_recovery.md:11&#8209;21</a></li>
+</ol>
+
+<h2 id="sst">SST 文件格式</h2>
+
+<p>SST 默认采用 BlockBasedTable 格式：数据按块组织并按 key 顺序写入；数据块各自独立压缩 <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L2643-L2683">table/block_based/block_based_table_builder.cc:2643&#8209;2683</a>，所有块均计算校验和；文件尾存放索引、元索引与 Footer。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/options.h#L320-L324">include/rocksdb/options.h:320&#8209;324</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L6-L9">include/rocksdb/table.h:6&#8209;9</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L231-L235">include/rocksdb/table.h:231&#8209;235</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.h#L54-L56">table/block_based/block_builder.h:54&#8209;56</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L3057-L3074">table/block_based/block_based_table_builder.cc:3057&#8209;3074</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L4110-L4132">table/block_based/block_based_table_builder.cc:4110&#8209;4132</a></p>
+
+<h3 id="sst-layout">文件整体布局</h3>
+
+<p>下图展示默认 BlockBasedTable 文件的整体布局：文件以数据块序列开头；其后按图顺序依次是 Filter（可选）、Index、压缩字典（可选）、范围删除（可选）、Properties 块，并以 Metaindex 目录与 Footer 收尾；Footer 之外的每个块后都紧跟 5 字节 trailer。</p>
+
+<figure>
+  <svg viewBox="0 0 600 392" role="img" aria-label="默认 BlockBasedTable 从文件头到文件尾依次是数据块、可选 Filter（过滤）、Index、可选压缩字典、可选范围删除、Properties、Metaindex（元索引）和 Footer（尾部）；Footer 之外每个块后跟 5B trailer">
+    <text class="label" x="40" y="24">文件头</text>
+    <text class="label" x="40" y="372">文件尾</text>
+    <path class="edge" d="M76 20V378" marker-end="url(#arrow)"/>
+    <g class="node"><rect x="100" y="10" width="420" height="28"/><text x="310" y="24">数据块 D0 … Dn（后跟 5B trailer，即尾部附加信息）</text></g>
+    <g class="node"><rect x="100" y="58" width="420" height="28"/><text x="310" y="72">Filter 块（过滤，可选；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="106" width="420" height="28"/><text x="310" y="120">Index 块（默认单层二分索引；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="154" width="420" height="28"/><text x="310" y="168">压缩字典块（可选；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="202" width="420" height="28"/><text x="310" y="216">范围删除块（可选；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="250" width="420" height="28"/><text x="310" y="264">Properties 块（表属性与统计；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="298" width="420" height="28"/><text x="310" y="312">Metaindex 块（元块名 → 块句柄 BlockHandle；+5B trailer）</text></g>
+    <g class="node"><rect x="100" y="346" width="420" height="28"/><text x="310" y="360">Footer（尾部：metaindex 大小、校验字段、版本、魔数 magic）</text></g>
+  </svg>
+  <figcaption>默认 BlockBasedTable 的写入顺序：数据块在前，Filter、压缩字典、范围删除块按需出现，尾部是元数据与 Footer；Footer 之外每个块后都紧跟 5 字节 trailer。</figcaption>
+</figure>
+
+<p>图中的 Filter、压缩字典与范围删除块按需出现，Index 与 Properties 块固定写出；图中最前面的数据块在 <code>Add</code> 过程中按 flush 策略逐步写出；Builder 在 <code>Finish</code> 开头调用 <code>Flush</code> 写出最后一个数据块，随后写出元块与 Footer。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L2291-L2294">table/block_based/block_based_table_builder.cc:2291&#8209;2294</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L2373-L2382">table/block_based/block_based_table_builder.cc:2373&#8209;2382</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L2466-L2472">table/block_based/block_based_table_builder.cc:2466&#8209;2472</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L2616-L2628">table/block_based/block_based_table_builder.cc:2616&#8209;2628</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L4074-L4076">table/block_based/block_based_table_builder.cc:4074&#8209;4076</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L4110-L4132">table/block_based/block_based_table_builder.cc:4110&#8209;4132</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_reader.h#L133-L134">table/block_based/block_based_table_reader.h:133&#8209;134</a></p>
+
+<p>图中 Index 默认使用单层二分索引 <code>kBinarySearch</code>。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L337">include/rocksdb/table.h:337</a> Metaindex 是一张“元块名到 BlockHandle”的目录，例如 <code>rocksdb.properties</code>、<code>rocksdb.index</code>。BlockHandle 由两个 varint64 组成：块在文件中的偏移和块载荷大小，大小不含 5 字节 trailer。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.h#L56-L70">table/format.h:56&#8209;70</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L88-L93">table/format.cc:88&#8209;93</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/meta_blocks.cc#L32-L36">table/meta_blocks.cc:32&#8209;36</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_reader.h#L133-L134">table/block_based/block_based_table_reader.h:133&#8209;134</a> 默认的 <code>format_version = 7</code> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L853">include/rocksdb/table.h:853</a> 属于 v6 以后的布局：Index 块的 handle 存放于 Metaindex 的 <code>rocksdb.index</code> 项中，Footer 不再保存 Index handle；Metaindex 块大小、格式版本、magic 以及各项校验字段仍在 Footer。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L3597-L3600">table/block_based/block_based_table_builder.cc:3597&#8209;3600</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L270-L306">table/format.cc:270&#8209;306</a></p>
+
+<h3 id="block">数据块内部</h3>
+
+<p>数据块由前缀压缩条目序列和块尾结构组成：每个条目包含三个长度字段、<code>key_delta</code> 与 <code>value</code>；块尾依次存放 restart 点偏移数组、可选 hash 索引段和打包的 <code>DataBlockFooter</code>。下图展示默认布局下单个条目与块尾数组的分组。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L12-L36">table/block_based/block_builder.cc:12&#8209;36</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L230-L254">table/block_based/block_builder.cc:230&#8209;254</a></p>
+<figure>
+  <svg viewBox="0 0 600 170" role="img" aria-label="数据块条目是 shared_bytes、unshared_bytes、value_length 三个长度加 key_delta 和 value；块尾是 restart（重启点）偏移数组与打包的 DataBlockFooter（restart 数量与特性标志）">
+    <g class="node"><rect x="10" y="26" width="90" height="42"/><text x="55" y="47">shared_bytes</text></g>
+    <g class="node"><rect x="100" y="26" width="100" height="42"/><text x="150" y="47">unshared_bytes</text></g>
+    <g class="node"><rect x="200" y="26" width="100" height="42"/><text x="250" y="47">value_length</text></g>
+    <g class="node"><rect x="300" y="26" width="140" height="42"/><text x="370" y="47">key_delta</text></g>
+    <g class="node"><rect x="440" y="26" width="140" height="42"/><text x="510" y="47">value</text></g>
+    <text class="label" x="118" y="131">块尾</text>
+    <g class="node"><rect x="160" y="112" width="104" height="38"/><text x="212" y="131">restart[0]</text></g>
+    <g class="node"><rect x="264" y="112" width="104" height="38"/><text x="316" y="131">restart[1]</text></g>
+    <g class="node"><rect x="368" y="112" width="80" height="38"/><text x="408" y="131">…</text></g>
+    <g class="node"><rect x="448" y="112" width="132" height="38"/><text x="514" y="131">DataBlockFooter</text></g>
+  </svg>
+  <figcaption>默认布局下，除 restart 点外，条目仅存 key 相对上一条的新增后缀；restart 点（重启点）保存完整 key，块尾数组记录其偏移，末尾的 DataBlockFooter 记录 restart 数量与特性标志。</figcaption>
+</figure>
+
+<p>数据块中的 key 不是用户写入的原始字节，而是内部键：<code>user_key</code> 后附加 8 字节小端 tag，值为 <code>(sequence &lt;&lt; 8) | type</code>。类型 <code>0</code> 是删除、<code>1</code> 是写入、<code>2</code> 是合并、<code>0x11</code> 是 Blob 索引。内部排序先按 user key 升序，同一个 user key 再按序号（sequence）降序，所以新版本排在旧版本前面，扫描时先读到新值。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L40-L58">db/dbformat.h:40&#8209;58</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L170">db/dbformat.h:170</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L216-L222">db/dbformat.h:216&#8209;222</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.cc#L199-L218">db/dbformat.cc:199&#8209;218</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.cc#L57-L60">db/dbformat.cc:57&#8209;60</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/util/coding_lean.h#L45-L57">util/coding_lean.h:45&#8209;57</a></p>
+
+<p>图中条目按默认布局依次由三个 <code>varint32</code>（<code>shared_bytes</code>、<code>unshared_bytes</code>、<code>value_length</code>）、<code>unshared_bytes</code> 字节的 <code>key_delta</code> 片段和 <code>value</code> 组成。key 以前一条为基准做前缀压缩，仅写入新增后缀；默认每 16 条设置一个 restart 点，此时 <code>shared_bytes = 0</code> 并存储完整 key。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L12-L36">table/block_based/block_builder.cc:12&#8209;36</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L420-L424">include/rocksdb/table.h:420&#8209;424</a></p>
+
+<p>图中块尾依次存放所有 restart 点的 <code>uint32</code> 偏移数组；启用 hash 索引时，之后还会追加 hash 索引段；最后是打包的 <code>uint32</code> 尾字段（<code>DataBlockFooter</code>）。该尾字段的各部分如下：<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L230-L254">table/block_based/block_builder.cc:230&#8209;254</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/data_block_hash_index.h#L24-L37">table/block_based/data_block_hash_index.h:24&#8209;37</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/data_block_footer.h#L22-L63">table/block_based/data_block_footer.h:22&#8209;63</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/data_block_footer.cc#L34-L56">table/block_based/data_block_footer.cc:34&#8209;56</a></p>
+
+<ul>
+  <li>低 28 位：restart 点数量；</li>
+  <li>bit 28：分离 KV；</li>
+  <li>bit 29：均匀键；</li>
+  <li>bit 30：保留位，当前必须为 0；</li>
+  <li>bit 31：hash 索引。</li>
+</ul>
+
+<p>启用分离 KV 存储时，key 与 value 分段存放：每个 restart 区间的首条目在 <code>value_length</code> 后增加 <code>value_offset</code>；values 段位于 restart 数组之前；打包字段前额外写入一个 <code>uint32</code> 的 values 段偏移。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.cc#L392-L431">table/block_based/block_builder.cc:392&#8209;431</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L860-L867">include/rocksdb/table.h:860&#8209;867</a></p>
+
+<p><code>format_version</code> 8 及以上启用 <code>optimize_key_common_prefix</code> 时，还要求 <code>use_delta_encoding</code> 为 true 且未启用用户自定义时间戳（<code>ts_sz == 0</code>，取自用户比较器的 <code>timestamp_size()</code>）；默认的 <code>kIfFastSeek</code> 仅对逐字节或逆逐字节比较器生效。满足条件时，公共 user-key 前缀存于块首 <code>[0, restarts[0])</code>，restart 键仅存去掉公共前缀后的部分。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L166-L189">table/block_based/block_based_table_builder.cc:166&#8209;189</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L1550-L1557">table/block_based/block_based_table_builder.cc:1550&#8209;1557</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_builder.h#L129-L136">table/block_based/block_builder.h:129&#8209;136</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L885-L916">include/rocksdb/table.h:885&#8209;916</a></p>
+
+<p>二分查找先通过 restart 数组定位区间，再在该区间内顺序扫描。数据块的目标大小为未压缩 4 KiB。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block.cc#L983-L1035">table/block_based/block.cc:983&#8209;1035</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block.cc#L887-L913">table/block_based/block.cc:887&#8209;913</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L407-L411">include/rocksdb/table.h:407&#8209;411</a></p>
+
+<p>块载荷之后固定附加 5 字节 trailer：1 字节压缩类型加 4 字节校验和。压缩以块为单位，压缩类型写入 trailer 首字节；校验和覆盖块内容与压缩类型字节。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_reader.h#L133-L134">table/block_based/block_based_table_reader.h:133&#8209;134</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L3057-L3074">table/block_based/block_based_table_builder.cc:3057&#8209;3074</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L3108-L3109">table/block_based/block_based_table_builder.cc:3108&#8209;3109</a> 默认校验算法是 XXH3，可配置成 CRC32C 等；<code>format_version</code> 6 及以上校验和还混入文件级上下文种子与块偏移的修正值，块在文件内或文件间错位时校验失败的概率与随机损坏相当。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L382-L385">include/rocksdb/table.h:382&#8209;385</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L834-L837">include/rocksdb/table.h:834&#8209;837</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.h#L182-L185">table/format.h:182&#8209;185</a></p>
+
+<h3 id="footer">Footer 与格式版本</h3>
+
+<p>读 SST 从末尾开始：最后 8 字节是魔数 magic，先用魔数确认文件类型并区分 BlockBasedTable、PlainTable 等格式，再解析 Footer。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L52-L85">table/format.cc:52&#8209;85</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/block_based/block_based_table_builder.cc#L282-L290">table/block_based/block_based_table_builder.cc:282&#8209;290</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.h#L211-L222">table/format.h:211&#8209;222</a> 从 <code>format_version</code> 1 开始，Footer 固定 53 字节；默认 7 和最新的 8 都使用 v6 以后的三段结构：Part 1 是位置 0 的 1 字节校验类型，Part 2 是位置 1–40 的 40 字节固定区，Part 3 是位置 41–52 的 4 字节 <code>format_version</code> 加 8 字节 magic。表中各字段如下：<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.h#L383-L398">table/format.h:383&#8209;398</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L270-L306">table/format.cc:270&#8209;306</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L330-L347">table/format.cc:330&#8209;347</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/table.h#L834-L858">include/rocksdb/table.h:834&#8209;858</a></p>
+
+<table>
+  <thead>
+    <tr><th>位置</th><th>大小</th><th>字段</th><th>作用</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>0</code></td><td><code>1&nbsp;B</code></td><td>checksum type</td><td>整个文件的块校验算法。</td></tr>
+    <tr><td><code>1&#8209;4</code></td><td><code>4&nbsp;B</code></td><td>extended magic</td><td><code>3e 00 7a 00</code>，标识 v6+ Footer。</td></tr>
+    <tr><td><code>5&#8209;8</code></td><td><code>4&nbsp;B</code></td><td>footer checksum</td><td>对把本字段置零后的 53 字节 Footer 计算内建校验和，再叠加由 base context checksum 与 Footer 偏移算出的上下文修正值。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L427-L433">table/format.cc:427&#8209;433</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L518-L526">table/format.cc:518&#8209;526</a></td></tr>
+    <tr><td><code>9&#8209;12</code></td><td><code>4&nbsp;B</code></td><td>base context checksum</td><td>块校验上下文修正值的种子。</td></tr>
+    <tr><td><code>13&#8209;16</code></td><td><code>4&nbsp;B</code></td><td>metaindex size</td><td>v6 和 v7 下是紧贴 Footer 之前的 Metaindex 块大小；v8 用低 16 位存大小，高 16 位存 Metaindex 与 Footer 之间的预留间隙。</td></tr>
+    <tr><td><code>17&#8209;32</code></td><td><code>16&nbsp;B</code></td><td>reserved</td><td>填零，留给后续格式。</td></tr>
+    <tr><td><code>33&#8209;40</code></td><td><code>8&nbsp;B</code></td><td>incompatible features</td><td>未知的非零位会被读端拒绝，防止误读新特性。</td></tr>
+    <tr><td><code>41&#8209;44</code></td><td><code>4&nbsp;B</code></td><td><code>format_version</code></td><td>默认 7，当前支持到 8。</td></tr>
+    <tr><td><code>45&#8209;52</code></td><td><code>8&nbsp;B</code></td><td>magic number</td><td>BlockBasedTable 的 <code>0x88e241b785f4cff7</code>，小端存储。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/util/coding_lean.h#L45-L58">util/coding_lean.h:45&#8209;58</a></td></tr>
+  </tbody>
+</table>
+
+<p>较早的 v1 到 v5 使用另一套 Part 2：两个 varint 的 BlockHandle（Metaindex 和 Index）加零填充，没有 extended magic 和 Footer 自校验。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L276-L281">table/format.cc:276&#8209;281</a> 当前 BlockBasedTable 读写最低支持 v2；v1 已不再支持，v2–v5 仍受支持。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.h#L199-L207">table/format.h:199&#8209;207</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/table/format.cc#L265-L268">table/format.cc:265&#8209;268</a></p>
+
+<h2 id="blob">可选的大值文件</h2>
+
+<p>开启整合式 BlobDB 并将非空且达到或超过阈值的 value 分离存储后，SST 中对应位置存放的是 Blob 索引（内部类型 <code>0x11</code>），value 本身写入独立的 <code>.blob</code> 文件；文件名仍为 6 位文件号加 <code>.blob</code>，默认存放于列族路径下。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/dbformat.h#L57-L58">db/dbformat.h:57&#8209;58</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_index.h#L23-L24">db/blob/blob_index.h:23&#8209;24</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L1098-L1099">include/rocksdb/advanced_options.h:1098&#8209;1099</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_file_builder.cc#L119-L121">db/blob/blob_file_builder.cc:119&#8209;121</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_file_builder.cc#L128">db/blob/blob_file_builder.cc:128</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/include/rocksdb/advanced_options.h#L1112-L1122">include/rocksdb/advanced_options.h:1112&#8209;1122</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L34">file/filename.cc:34</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L67-L72">file/filename.cc:67&#8209;72</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/file/filename.cc#L89-L97">file/filename.cc:89&#8209;97</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/compaction/compaction_job.cc#L3370-L3372">db/compaction/compaction_job.cc:3370&#8209;3372</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/db_impl/db_impl_compaction_flush.cc#L2112">db/db_impl/db_impl_compaction_flush.cc:2112</a></p>
+
+<p><code>.blob</code> 文件由 30 字节文件头、连续记录和 32 字节文件尾依次组成；每条记录由 32 字节记录头及随后的 key、value 组成，结构如下。</p>
+
+<pre><code>[30B BlobLogHeader][Record 0][Record 1] ... [32B BlobLogFooter]
+Record = [32B header: key_len, value_len, expiration, header_crc, blob_crc]
+         + key + value</code></pre>
+
+<p>文件头包含魔数 magic、版本、列族 id、标志、压缩方式与 TTL（生存时间）范围；文件尾（Footer）只在文件正常关闭时才写，包含魔数 magic、blob 数量、实际过期范围与 Footer CRC；记录头中的 key/value 长度都用 Fixed64（固定 8 字节整数），value 可以直接按偏移读取。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L32-L44">db/blob/blob_log_format.h:32&#8209;44</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L72-L83">db/blob/blob_log_format.h:72&#8209;83</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L101-L147">db/blob/blob_log_format.h:101&#8209;147</a></p>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const themeButton = document.createElement("button");
+  themeButton.type = "button";
+  themeButton.className = "theme-toggle";
+  document.body.append(themeButton);
+  const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
+
+  let dark = true;
+  try {
+    dark = localStorage.getItem("attention-report-theme") !== "light";
+  } catch {}
+  function applyTheme() {
+    if (dark) delete root.dataset.theme;
+    else root.dataset.theme = "light";
+    themeButton.textContent = dark ? "\u2600" : "\u263e";
+    const label = isChinese
+      ? (dark ? "\u5207\u6362\u5230\u6d45\u8272\u4e3b\u9898" : "\u5207\u6362\u5230\u6697\u8272\u4e3b\u9898")
+      : (dark ? "Switch to light theme" : "Switch to dark theme");
+    themeButton.setAttribute("aria-label", label);
+    themeButton.title = label;
+  }
+  applyTheme();
+  themeButton.addEventListener("click", () => {
+    dark = !dark;
+    applyTheme();
+    try {
+      localStorage.setItem("attention-report-theme", dark ? "dark" : "light");
+    } catch {}
+  });
+
+  const outline = document.querySelector("nav.outline");
+  if (!outline) return;
+
+  const min = 144;
+  const divider = document.createElement("div");
+  divider.tabIndex = 0;
+  divider.role = "separator";
+  divider.ariaOrientation = "vertical";
+  divider.ariaLabel = outline.ariaLabel;
+  divider.ariaValueMin = min;
+  outline.after(divider);
+
+  let preferredWidth;
+  function resize(width) {
+    if (!divider.offsetWidth) return;
+    const max = Math.floor(root.clientWidth * 0.45);
+    const requested = width ?? preferredWidth ?? outline.offsetWidth;
+    const size = Math.max(min, Math.min(max, Math.round(requested)));
+    if (width !== undefined) preferredWidth = size;
+    root.style.setProperty("--outline", size + "px");
+    divider.ariaValueMax = max;
+    divider.ariaValueNow = size;
+  }
+  window.addEventListener("resize", () => resize());
+  resize();
+
+  let offset;
+  divider.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    divider.focus();
+    offset = event.clientX - outline.getBoundingClientRect().left;
+    divider.setPointerCapture(event.pointerId);
+  };
+  divider.onpointermove = event => {
+    if (!event.isPrimary || !divider.hasPointerCapture(event.pointerId)) return;
+    const right = outline.getBoundingClientRect().right;
+    resize(right - (event.clientX - offset));
+  };
+  divider.onkeydown = event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    resize(outline.offsetWidth + (event.key === "ArrowLeft" ? 16 : -16));
+  };
+})();
+</script>
+</body>
+</html>

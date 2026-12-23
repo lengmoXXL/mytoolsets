@@ -3,11 +3,12 @@
 
 Each case contains a context and a list of asserts. Each assert names a variant,
 lists its selected blocks, optionally restricts `files` to a subset of the
-case fixtures, and supplies its complete
-expectation in `expect`. The judge answers YES or NO based on that expectation
-and the variant's review. Product cases set `"product": true`, which grants
-workspace write access and asks for only the highest-impact finding; the
-code-style skill covers code, documentation, and product behavior.
+case fixtures, optionally adds assert-specific `context` text to the review
+prompt, and supplies its complete expectation in `expect`. The judge answers
+YES or NO based on that expectation and the variant's review. Product cases set
+`"product": true`, which grants workspace write access and asks for only the
+highest-impact finding; the code-style skill covers code, documentation, and
+product behavior.
 
 `--skill` selects the skill under test (default code-style); its cases live in
 `skills/<skill>/tests/cases` and its SKILL.md supplies the blocks.
@@ -63,7 +64,9 @@ from pathlib import Path
 SKILLS_DIR = Path(__file__).resolve().parents[1]
 SKILL_RESOURCES = {
     "code-style": (),
-    "attention-report": ("components.md", "diagrams.md", "notebook.css", "outline.js"),
+    "attention-report": (
+        "components.md", "diagrams.md", "notebook.css", "outline.js",
+    ),
 }
 BACKENDS = ("pi", "codex", "opencode")
 REAL_HOME = Path.home()
@@ -74,7 +77,7 @@ OPENCODE_DEFAULT_MODEL = "alibaba-token-plan-cn/qwen4-max"
 OPENCODE_TOOL_DENIES = ["webfetch", "websearch", "task", "skill", "question",
                         "external_directory"]
 
-BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"(\s[^>]*)?>\s*$')
+BLOCK_OPEN = re.compile(r'^<block\s+name="([a-z0-9.\-]+)"[^>]*>\s*$')
 BLOCK_CLOSE = re.compile(r"^</block\s*>\s*$")
 
 
@@ -123,6 +126,28 @@ def skill_variant(skill_text, include):
                    and not BLOCK_OPEN.match(ln) and not BLOCK_CLOSE.match(ln))
 
 
+def validate_assert(case_name, assertion):
+    if not ({"name", "blocks", "expect"} <= assertion.keys()
+            <= {"name", "blocks", "expect", "files", "context"}):
+        raise SystemExit(
+            f"{case_name}: each assert must contain name, blocks, expect, "
+            "and optional files and context")
+    name = assertion["name"]
+    expect = assertion["expect"]
+    if not isinstance(expect, str) or not expect.strip():
+        raise SystemExit(f"{case_name}: {name}: expect must be nonempty text")
+    files = assertion.get("files")
+    if files is not None and (
+            not isinstance(files, list) or not files
+            or not all(isinstance(f, str) and f for f in files)):
+        raise SystemExit(
+            f"{case_name}: {name}: files must be a nonempty list of paths")
+    context = assertion.get("context")
+    if context is not None and (
+            not isinstance(context, str) or not context.strip()):
+        raise SystemExit(f"{case_name}: {name}: context must be nonempty text")
+
+
 def load_cases(tests, substr):
     cases = []
     for d in sorted((tests / "cases").iterdir()):
@@ -140,18 +165,8 @@ def load_cases(tests, substr):
         files = ctx.get("files") or sorted(
             p.name for p in d.iterdir() if p.is_file() and p.name != "case.json"
         )
-        for a in meta["asserts"]:
-            if not ({"name", "blocks", "expect"} <= a.keys()
-                    <= {"name", "blocks", "expect", "files"}):
-                raise SystemExit(
-                    f"{d.name}: each assert must contain name, blocks, expect, and optional files")
-            if not isinstance(a["expect"], str) or not a["expect"].strip():
-                raise SystemExit(f"{d.name}: {a['name']}: expect must be nonempty text")
-            if "files" in a and (
-                    not isinstance(a["files"], list) or not a["files"]
-                    or not all(isinstance(f, str) and f for f in a["files"])):
-                raise SystemExit(
-                    f"{d.name}: {a['name']}: files must be a nonempty list of paths")
+        for assertion in meta["asserts"]:
+            validate_assert(d.name, assertion)
         cases.append({"id": d.name, "dir": d, "files": files,
                       "product": meta.get("product", False),
                       "context": ctx,
@@ -195,26 +210,29 @@ def default_model(backend):
     return None
 
 
-def review_prompt(case, files, skill, skill_text, inline_skill):
+def review_prompt(case, files, skill, skill_text, inline_skill, assert_context=None):
     ctx = case["context"]
     task = ctx.get("task") or (
         f"review these files in the current directory: {', '.join(files)}"
     )
-    p = f"Apply the {skill} skill to {task}. "
+    parts = [f"Apply the {skill} skill to {task}."]
     if ctx.get("background"):
-        p += "Background: " + ctx["background"] + " "
+        parts.append("Background: " + ctx["background"])
     if source := ctx.get("source"):
-        p += (f"The local checkout of {source['url']} at commit "
-              f"{source['commit']} is in source/. ")
+        parts.append(f"The local checkout of {source['url']} at commit "
+                     f"{source['commit']} is in source/.")
+    if assert_context:
+        parts.append("Additional context: " + assert_context)
     if case["product"]:
-        p += ("If any findings qualify, report only the one with the greatest "
-              "observable impact on the user's goal. Use the skill's format. "
-              "If none qualify, say so.")
+        parts.append("If any findings qualify, report only the one with the greatest "
+                     "observable impact on the user's goal. Use the skill's format. "
+                     "If none qualify, say so.")
     else:
-        p += "Report all findings in the skill's format."
+        parts.append("Report all findings in the skill's format.")
+    prompt = " ".join(parts)
     if inline_skill:
-        p += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
-    return p
+        prompt += f"\n\n=== {skill} skill ===\n{skill_text}\n=== end skill ==="
+    return prompt
 
 
 def stage_source(source, target, timeout):
@@ -338,25 +356,42 @@ def opencode_call(prompt, model, agent, timeout, workroot, cwd=None):
     return "\n".join(texts), err
 
 
-def review(backend, skill, skill_text, case, files, model, reasoning, timeout, workroot):
+def call_backend(backend, prompt, model, reasoning, timeout, workroot,
+                 *, cwd=None, agent=None, skill=None, tools=None,
+                 sandbox="read-only"):
+    if backend == "codex":
+        return codex_call(prompt, model, reasoning, timeout, workroot,
+                          cwd=cwd, sandbox=sandbox)
+    if backend == "opencode":
+        return opencode_call(prompt, model, agent, timeout, workroot, cwd=cwd)
+    if tools is None:
+        return pi_call(["--no-tools"], model, timeout, cwd=cwd, stdin=prompt)
+    return pi_call(["--tools", tools, "--skill", str(skill), prompt],
+                   model, timeout, cwd=cwd)
+
+
+def review(backend, skill, skill_text, case, files, assert_context,
+           model, reasoning, timeout, workroot):
     try:
         ws = stage_case(skill, case, files, workroot, timeout)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return "", str(exc)
-    prompt = review_prompt(case, files, skill, skill_text, inline_skill=backend != "pi")
+    prompt = review_prompt(case, files, skill, skill_text,
+                           inline_skill=backend != "pi",
+                           assert_context=assert_context)
+    if backend == "pi":
+        skillfile = ws / "SKILL.md"
+        skillfile.write_text(skill_text)
+        tools = "read,grep,find,ls" + (",bash" if case["product"] else "")
+        return call_backend(backend, prompt, model, reasoning, timeout, workroot,
+                            cwd=ws, skill=skillfile, tools=tools)
     if backend == "codex":
         sandbox = "workspace-write" if case["product"] else "read-only"
-        return codex_call(prompt, model, reasoning, timeout, workroot, cwd=ws, sandbox=sandbox)
-    if backend == "opencode":
-        agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
-        return opencode_call(prompt, model, agent, timeout, workroot, cwd=ws)
-    skillfile = ws / "SKILL.md"
-    skillfile.write_text(skill_text)
-    tools = "read,grep,find,ls"
-    if case["product"]:
-        tools += ",bash"
-    return pi_call(["--tools", tools, "--skill", str(skillfile), prompt],
-                   model, timeout, cwd=ws)
+        return call_backend(backend, prompt, model, reasoning, timeout, workroot,
+                            cwd=ws, sandbox=sandbox)
+    agent = "eval-reviewer-bash" if case["product"] else "eval-reviewer"
+    return call_backend(backend, prompt, model, reasoning, timeout, workroot,
+                        cwd=ws, agent=agent)
 
 
 def judge_assert(backend, expect, out, model, reasoning, timeout, workroot):
@@ -373,11 +408,8 @@ Review:
 """
     if backend == "codex":
         prompt += "\nReply directly without using tools."
-        raw, err = codex_call(prompt, model, reasoning, timeout, workroot)
-    elif backend == "opencode":
-        raw, err = opencode_call(prompt, model, "eval-judge", timeout, workroot)
-    else:
-        raw, err = pi_call(["--no-tools"], model, timeout, stdin=prompt)
+    raw, err = call_backend(backend, prompt, model, reasoning, timeout,
+                            workroot, agent="eval-judge")
     if err:
         return None, err
     answer = raw.strip().upper()
@@ -406,7 +438,7 @@ def report(cases, scored, label, results):
             {"case": c["id"], "assert": a["name"],
              "blocks": a["blocks"], "expect": a["expect"],
              "ok": s["ok"], "error": s["error"]}
-            for c, a, s, v in rows]}, indent=2))
+            for c, a, s, _ in rows]}, indent=2))
     (results / "table.md").write_text(table + "\n")
     return rows
 
@@ -424,7 +456,7 @@ def main(workroot):
     ap.add_argument("--judge-model", help="judge model; default per judge backend")
     ap.add_argument("--reasoning", default="medium",
                     help="codex reasoning effort (default medium)")
-    ap.add_argument("--timeout", type=int, default=300, help="per-call seconds")
+    ap.add_argument("--timeout", type=int, default=600, help="per-call seconds")
     ap.add_argument("--jobs", type=int, default=2, help="parallel calls")
     ap.add_argument("--list", action="store_true", help="list cases and exit")
     ap.add_argument("--reeval", metavar="DIR",
@@ -493,8 +525,9 @@ def main(workroot):
         def do_review(task):
             c, a, text = task
             files = a.get("files") or c["files"]
-            out, err = review(args.backend, skill, text, c, files, review_model,
-                              args.reasoning, args.timeout, workroot)
+            out, err = review(args.backend, skill, text, c, files,
+                              a.get("context"), review_model, args.reasoning,
+                              args.timeout, workroot)
             (results / f"{c['id']}.{a['name']}.txt").write_text(out)
             return (c["id"], a["name"]), out, err
 

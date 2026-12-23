@@ -50,6 +50,15 @@ description: Turn source material or an existing draft into a focused, self-cont
   shows and how its parts are grouped, and make the following text refer back
   to and explain those parts and their rules.
 </block>
+<block name="rules.detail">
+- **Detail and emphasis.** Spend detail on what matters to the question:
+  explain the main points and their structure, keep secondary or unrelated
+  material brief, and omit repetition and incidental details. Emphasize only
+  when necessary: without the emphasis, the reader would miss the point that
+  answers the question or misjudge which point matters most. Do not emphasize a
+  statement merely because it is true, relevant, or useful; supporting facts,
+  examples, and isolated clarifications do not qualify.
+</block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
   stands on its own. Use prose for what the diagram cannot convey.
 - **Code.** Keep code excerpts short. State the commit and link each code
