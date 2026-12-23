@@ -14,8 +14,9 @@ usage() {
 Packages:
   GitHub release  ripgrep(rg) fzf fd cmake tmux nvim uv codex herdr starship squirrel
                   lua-lsp clice starpls typos-lsp(typos) rust java(jdk) kotlin-lsp sarasa aurulent droid zmux tldr
+                  opencode(opencode2)
   GitHub asset    rime-ice
-  npm             pi-agent(pi) pnpm opencode(opencode2) playwright typescript-lsp
+  npm             pi-agent(pi) pnpm playwright typescript-lsp
                   bash-lsp pyright
   crates.io       tree-sitter
   其他            go gopls node zig
@@ -51,7 +52,7 @@ entry() {
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
-        opencode | opencode2) echo "npm @opencode/cli" ;;
+        opencode | opencode2) echo "gh anomalyco/opencode" ;;
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
         pyright) echo "npm pyright" ;;

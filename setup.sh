@@ -15,7 +15,7 @@ usage() {
   CN=1     子脚本使用国内代理/镜像
 
 模式:
-  --init   基础配置: secrets、shell 环境（env.d）、pi agent（含配置与 extensions）、python、系统配置（默认）
+  --init   基础配置: secrets、shell 环境（env.d）、python、系统配置（默认）
   --nvim   编辑场景: Neovim + 配置（需先 --init）
 EOF
 }
@@ -48,12 +48,9 @@ run() {
 
 case "$MODE" in
     init)
-        # 基础配置: secrets、shell 环境（env.d）、pi agent、python
+        # 基础配置: secrets、shell 环境（env.d）、python
         run "$ROOT/tools/secrets.sh" init
         run "$ROOT/install/starship.sh"
-        run "$ROOT/install/compiler/node.sh"
-        run "$ROOT/install/pi.sh"
-        run python3 "$ROOT/install/pi-auth.py"
         run "$ROOT/install/uv.sh"
         run "$ROOT/install/compiler/python.sh"
 

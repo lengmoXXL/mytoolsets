@@ -28,7 +28,7 @@ configs/
 │   ├── link.sh
 │   ├── nvim.sh                # Neovim + 配置（configs/nvim）
 │   ├── nvim-ft.sh
-│   ├── opencode2.sh           # OpenCode v2（npm 固定版本）+ 主题、refine-checker 子代理、opencode.json compaction 默认键
+│   ├── opencode2.sh           # OpenCode v2（GitHub Release 原生二进制，sha256 校验）+ 主题、refine-checker 子代理、opencode.json compaction 默认键
 │   ├── opencode2-auth.py      # OpenCode 凭据导入（sync: skip，手动执行；密钥从 .secrets 解析）
 │   ├── ossutil.sh
 │   ├── perf-to-profile.sh
