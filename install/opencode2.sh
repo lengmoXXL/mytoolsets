@@ -11,7 +11,11 @@ BIN_DIR="${HOME}/.local/bin"
 NPM_PREFIX="${HOME}/.local"
 OPENCODE_BIN="${BIN_DIR}/opencode2"
 OPENCODE_ALIAS="${BIN_DIR}/opencode"
+OPENCODE_LEGACY_DIR="${HOME}/.local/share/opencode-legacy"
 OPENCODE_VERSION="2.6.7"
+# 老 glibc 系统使用的打包构建；升级 OPENCODE_VERSION 时同步更新 sha256
+OPENCODE_LEGACY_REPO="pedropombeiro/opencode-legacy-glibc"
+OPENCODE_LEGACY_SHA256="9296feeac71b86bc00e2ac6146cb735d30dd2706e4c575c1f41e4fea8cd7d8d3"
 CURL_USER_AGENT="configs-install-opencode"
 GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
 CONFIG_DIR="${HOME}/.config/opencode"
@@ -89,6 +93,7 @@ if [[ "$REMOVE" == "1" ]]; then
     remove_file "$OPENCODE_BIN"
     remove_file "$OPENCODE_ALIAS"
     cleanup_legacy_node_install
+    remove_dir "$OPENCODE_LEGACY_DIR"
     remove_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
     remove_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
     exit 0
@@ -103,12 +108,23 @@ done
 require_sha256
 
 local_version=""
+install_kind="missing"
 if [[ -x "$OPENCODE_BIN" ]]; then
-    local_version="$("$OPENCODE_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    local_version="$("$OPENCODE_BIN" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+    if [[ -L "$OPENCODE_BIN" ]]; then
+        link_target="$(readlink "$OPENCODE_BIN" 2>/dev/null || true)"
+        case "$link_target" in
+            "$OPENCODE_LEGACY_DIR"/*) install_kind="legacy" ;;
+            *) install_kind="npm" ;;
+        esac
+    else
+        install_kind="native"
+    fi
 fi
 
 if [[ "$UPDATE" == "1" && ! -x "$OPENCODE_BIN" ]]; then
     cleanup_legacy_node_install
+    remove_dir "$OPENCODE_LEGACY_DIR"
     echo "未安装，跳过: opencode2"
     exit 0
 fi
@@ -141,12 +157,17 @@ fi
 rm -f "$config_tmp"
 
 if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then
-    if [[ -L "$OPENCODE_BIN" ]]; then
+    if [[ "$install_kind" == "legacy" ]]; then
+        cleanup_legacy_node_install
+        echo "OpenCode ${OPENCODE_VERSION} 已安装（legacy glibc 构建）: $OPENCODE_BIN"
+        exit 0
+    elif [[ "$install_kind" == "npm" ]]; then
         echo "OpenCode ${OPENCODE_VERSION} 当前为 npm 符号链接 (${OPENCODE_BIN})"
         echo "将切换为原生二进制"
         confirm_update "opencode2: npm -> native" || exit 0
     else
         cleanup_legacy_node_install
+        remove_dir "$OPENCODE_LEGACY_DIR"
         echo "OpenCode ${OPENCODE_VERSION} 已安装: $OPENCODE_BIN"
         exit 0
     fi
@@ -160,29 +181,82 @@ fi
 
 os=$(uname -s)
 arch=$(uname -m)
+libc_suffix=""
+glibc_old=0
+glibc_version=""
+if [[ "$os" == "Linux" ]]; then
+    if (command -v ldd &>/dev/null && ldd --version 2>&1 | grep -qi musl) ||
+        ls /lib/ld-musl-*.so.1 &>/dev/null; then
+        libc_suffix="-musl"
+    else
+        if command -v getconf &>/dev/null; then
+            glibc_version="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{ print $2 }' || true)"
+        fi
+        if [[ -z "$glibc_version" ]] && command -v ldd &>/dev/null; then
+            glibc_version="$(ldd --version 2>&1 | head -1 | grep -oE '[0-9]+\.[0-9]+' | tail -1 || true)"
+        fi
+        if [[ "$glibc_version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            glibc_major="${glibc_version%%.*}"
+            glibc_minor="${glibc_version#*.}"
+            glibc_minor="${glibc_minor%%.*}"
+            # 官方构建要求 glibc 2.34+，更旧系统改用 legacy glibc 打包构建
+            if ((glibc_major < 2 || (glibc_major == 2 && glibc_minor < 34))); then
+                glibc_old=1
+            fi
+        fi
+    fi
+fi
+
+release_repo="anomalyco/opencode"
+legacy_layout=0
+expected=""
 case "$os/$arch" in
-    Darwin/arm64 | Darwin/aarch64) asset="opencode-darwin-arm64.zip" ;;
-    Darwin/x86_64) asset="opencode-darwin-x64.zip" ;;
-    Linux/x86_64) asset="opencode-linux-x64.tar.gz" ;;
-    Linux/aarch64 | Linux/arm64) asset="opencode-linux-arm64.tar.gz" ;;
-    *) echo "错误: 不支持的平台 ${os}/${arch}" >&2; exit 1 ;;
+    Darwin/arm64 | Darwin/aarch64)
+        asset="opencode-darwin-arm64.zip"
+        ;;
+    Darwin/x86_64)
+        asset="opencode-darwin-x64.zip"
+        ;;
+    Linux/x86_64)
+        if [[ "$glibc_old" == "1" ]]; then
+            echo "检测到旧 glibc ${glibc_version}，使用 legacy glibc 构建"
+            release_repo="$OPENCODE_LEGACY_REPO"
+            asset="opencode-v${OPENCODE_VERSION}-linux-x64-legacy-glibc.tar.gz"
+            legacy_layout=1
+            expected="$OPENCODE_LEGACY_SHA256"
+        else
+            asset="opencode-linux-x64${libc_suffix}.tar.gz"
+        fi
+        ;;
+    Linux/aarch64 | Linux/arm64)
+        if [[ "$glibc_old" == "1" ]]; then
+            echo "错误: 当前 glibc ${glibc_version} 过旧，legacy glibc 构建仅提供 Linux x86_64" >&2
+            exit 1
+        fi
+        asset="opencode-linux-arm64${libc_suffix}.tar.gz"
+        ;;
+    *)
+        echo "错误: 不支持的平台 ${os}/${arch}" >&2
+        exit 1
+        ;;
 esac
 
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
-base_url="https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}"
+base_url="https://github.com/${release_repo}/releases/download/v${OPENCODE_VERSION}"
 if [[ "${CN:-}" == "1" ]]; then
     base_url="${GITHUB_RELEASE_PROXY}${base_url}"
 fi
 
 echo "下载 OpenCode ${OPENCODE_VERSION} (${asset})..."
 curl -fL -H "User-Agent: ${CURL_USER_AGENT}" "${base_url}/${asset}" -o "${tmp_dir}/${asset}"
-curl -fL -H "User-Agent: ${CURL_USER_AGENT}" "${base_url}/SHA256SUMS" -o "${tmp_dir}/SHA256SUMS"
-
-expected="$(awk -v asset="$asset" '$2 == asset { print $1 }' "${tmp_dir}/SHA256SUMS")"
 if [[ -z "$expected" ]]; then
-    echo "错误: SHA256SUMS 中找不到 ${asset}" >&2
-    exit 1
+    curl -fL -H "User-Agent: ${CURL_USER_AGENT}" "${base_url}/SHA256SUMS" -o "${tmp_dir}/SHA256SUMS"
+    expected="$(awk -v asset="$asset" '$2 == asset { print $1 }' "${tmp_dir}/SHA256SUMS")"
+    if [[ -z "$expected" ]]; then
+        echo "错误: SHA256SUMS 中找不到 ${asset}" >&2
+        exit 1
+    fi
 fi
 verify_sha256 "${tmp_dir}/${asset}" "$expected"
 
@@ -205,18 +279,35 @@ case "$asset" in
         ;;
 esac
 
-if [[ ! -f "${extract_dir}/opencode" ]]; then
-    echo "错误: 压缩包中缺少 opencode 二进制" >&2
-    exit 1
+if [[ "$legacy_layout" == "1" ]]; then
+    if [[ ! -x "${extract_dir}/opencode/bin/opencode" ]]; then
+        echo "错误: legacy 压缩包中缺少 opencode/bin/opencode" >&2
+        exit 1
+    fi
+    mkdir -p "$BIN_DIR" "$(dirname "$OPENCODE_LEGACY_DIR")"
+    tmp_legacy="${OPENCODE_LEGACY_DIR}.tmp.$$"
+    rm -rf "$tmp_legacy"
+    mkdir -p "$tmp_legacy"
+    cp -Rp "${extract_dir}/opencode/." "$tmp_legacy/"
+    rm -rf "$OPENCODE_LEGACY_DIR"
+    mv "$tmp_legacy" "$OPENCODE_LEGACY_DIR"
+    rm -f "$OPENCODE_BIN" "$OPENCODE_ALIAS"
+    ln -sfn "${OPENCODE_LEGACY_DIR}/bin/opencode" "$OPENCODE_BIN"
+    ln -sfn opencode2 "$OPENCODE_ALIAS"
+else
+    if [[ ! -f "${extract_dir}/opencode" ]]; then
+        echo "错误: 压缩包中缺少 opencode 二进制" >&2
+        exit 1
+    fi
+    mkdir -p "$BIN_DIR"
+    tmp_bin="${BIN_DIR}/.opencode2.tmp.$$"
+    install -m 755 "${extract_dir}/opencode" "$tmp_bin"
+    rm -f "$OPENCODE_BIN"
+    mv -f "$tmp_bin" "$OPENCODE_BIN"
+    rm -f "$OPENCODE_ALIAS"
+    ln -sfn opencode2 "$OPENCODE_ALIAS"
+    remove_dir "$OPENCODE_LEGACY_DIR"
 fi
-
-mkdir -p "$BIN_DIR"
-tmp_bin="${BIN_DIR}/.opencode2.tmp.$$"
-install -m 755 "${extract_dir}/opencode" "$tmp_bin"
-rm -f "$OPENCODE_BIN"
-mv -f "$tmp_bin" "$OPENCODE_BIN"
-rm -f "$OPENCODE_ALIAS"
-ln -sfn opencode2 "$OPENCODE_ALIAS"
 cleanup_legacy_node_install
 
 echo "OpenCode 安装完成: $OPENCODE_BIN"
