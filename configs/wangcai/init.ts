@@ -49,6 +49,8 @@ export default {
     '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
     '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
     '<leader>ww': { command: 'window.split', desc: ['window', '左右分屏'], global: true },
+    '<leader>wtw': { command: 'window.toggleMain', desc: ['window', 'toggle', '切换主区域'], global: true },
+    '<leader>wtt': { command: 'window.toggleSidebar', desc: ['window', 'toggle', '切换右侧栏'], global: true },
   },
   commands: {
     // 输入分支名，在仓库旁边建 worktree：目录是 仓库名-分支名，分支里的 / 换成 -，不会多出目录层级。
@@ -195,5 +197,7 @@ export default {
       await ctx.createWindow({ workspaceId: idOf(left), position: 'left' });
       await ctx.createWindow({ workspaceId: idOf(right), position: 'right' });
     },
+    'window.toggleMain': ({ toggleMain }) => toggleMain(),
+    'window.toggleSidebar': ({ toggleSidebar }) => toggleSidebar(),
   },
 } satisfies Config;
