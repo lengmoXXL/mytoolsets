@@ -48,6 +48,7 @@ export default {
     '<leader>bd': { command: 'worktree.remove', desc: ['worktree', '删除'], global: true },
     '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
     '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
+    '<leader>ww': { command: 'window.split', desc: ['window', '左右分屏'], global: true },
   },
   commands: {
     // 输入分支名，在仓库旁边建 worktree：目录是 仓库名-分支名，分支里的 / 换成 -，不会多出目录层级。
@@ -180,6 +181,19 @@ export default {
       } catch (e) {
         ctx.notify(e instanceof Error ? e.message : String(e));
       }
+    },
+    // 连续选两个工作区，分别放进左半屏和右半屏的子窗口。
+    'window.split': async (ctx) => {
+      const rows = await ctx.workspaces();
+      if (rows.length < 2) return ctx.notify('至少需要两个工作区');
+      const items = rows.map((row) => `${row.label}  ${row.machine}  ${row.id}`);
+      const left = await ctx.pick({ title: '左侧窗口：选择工作区', items });
+      if (left === undefined) return;
+      const right = await ctx.pick({ title: '右侧窗口：选择工作区', items: items.filter((item) => item !== left) });
+      if (right === undefined) return;
+      const idOf = (item: string) => rows[items.indexOf(item)].id;
+      await ctx.createWindow({ workspaceId: idOf(left), position: 'left' });
+      await ctx.createWindow({ workspaceId: idOf(right), position: 'right' });
     },
   },
 } satisfies Config;
