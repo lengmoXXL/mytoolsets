@@ -79,11 +79,16 @@ remove_files() {
     done
 }
 
+cleanup_legacy_node_install() {
+    remove_dir "${NPM_PREFIX}/lib/node_modules/@opencode/cli"
+    rmdir "${NPM_PREFIX}/lib/node_modules/@opencode" 2>/dev/null || true
+}
+
 if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "OpenCode" || exit 0
     remove_file "$OPENCODE_BIN"
     remove_file "$OPENCODE_ALIAS"
-    remove_dir "${NPM_PREFIX}/lib/node_modules/@opencode/cli"
+    cleanup_legacy_node_install
     remove_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
     remove_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
     exit 0
@@ -103,6 +108,7 @@ if [[ -x "$OPENCODE_BIN" ]]; then
 fi
 
 if [[ "$UPDATE" == "1" && ! -x "$OPENCODE_BIN" ]]; then
+    cleanup_legacy_node_install
     echo "未安装，跳过: opencode2"
     exit 0
 fi
@@ -140,6 +146,7 @@ if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then
         echo "将切换为原生二进制"
         confirm_update "opencode2: npm -> native" || exit 0
     else
+        cleanup_legacy_node_install
         echo "OpenCode ${OPENCODE_VERSION} 已安装: $OPENCODE_BIN"
         exit 0
     fi
@@ -210,7 +217,7 @@ rm -f "$OPENCODE_BIN"
 mv -f "$tmp_bin" "$OPENCODE_BIN"
 rm -f "$OPENCODE_ALIAS"
 ln -sfn opencode2 "$OPENCODE_ALIAS"
-remove_dir "${NPM_PREFIX}/lib/node_modules/@opencode/cli"
+cleanup_legacy_node_install
 
 echo "OpenCode 安装完成: $OPENCODE_BIN"
 "$OPENCODE_BIN" --version
