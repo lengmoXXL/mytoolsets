@@ -26,8 +26,7 @@ description: Turn source material or an existing draft into a focused, self-cont
 ### Report format
 
 - **Language.** Write in the user's language. In Chinese, use short, natural
-  sentences, full-width punctuation and a brief gloss for English terms on
-  first use.
+  sentences and full-width punctuation.
 <block name="rules.headings">
 - **Headings.** State what each section covers so the headings alone show
   the report's structure. Do not phrase titles or headings as questions.
