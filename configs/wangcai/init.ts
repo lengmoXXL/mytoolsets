@@ -51,6 +51,7 @@ export default {
     '<leader>ww': { command: 'window.detach', desc: ['window', '拆出窗口'], global: true },
     '<leader>wth': { command: 'window.toggleMain', desc: ['window', 'toggle', '切换主区域'], global: true },
     '<leader>wtl': { command: 'window.toggleSidebar', desc: ['window', 'toggle', '切换右侧栏'], global: true },
+    '<leader>wx': { command: 'window.close', desc: ['window', '关闭当前窗口'], global: true },
   },
   commands: {
     // 输入分支名，在仓库旁边建 worktree：目录是 仓库名-分支名，分支里的 / 换成 -，不会多出目录层级。
@@ -193,5 +194,6 @@ export default {
     },
     'window.toggleMain': ({ toggleMain }) => toggleMain(),
     'window.toggleSidebar': ({ toggleSidebar }) => toggleSidebar(),
+    'window.close': ({ closeWindow }) => closeWindow(),
   },
 } satisfies Config;
