@@ -10,7 +10,7 @@ async function front({ machine, request }: KeyContext) {
     workspaces: { id: string; cwd?: string; type?: string }[]; active?: string;
   };
   const w = workspaces.find((item) => item.id === active);
-  return m && w?.cwd ? { machine: m, cwd: w.cwd, type: w.type } : undefined;
+  return m && w?.cwd ? { machine: m, id: w.id, cwd: w.cwd, type: w.type } : undefined;
 }
 
 export default {
@@ -48,7 +48,7 @@ export default {
     '<leader>bd': { command: 'worktree.remove', desc: ['worktree', '删除'], global: true },
     '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
     '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
-    '<leader>ww': { command: 'window.split', desc: ['window', '左右分屏'], global: true },
+    '<leader>ww': { command: 'window.detach', desc: ['window', '拆出窗口'], global: true },
     '<leader>wth': { command: 'window.toggleMain', desc: ['window', 'toggle', '切换主区域'], global: true },
     '<leader>wtl': { command: 'window.toggleSidebar', desc: ['window', 'toggle', '切换右侧栏'], global: true },
   },
@@ -184,18 +184,12 @@ export default {
         ctx.notify(e instanceof Error ? e.message : String(e));
       }
     },
-    // 连续选两个工作区，分别放进左半屏和右半屏的子窗口。
-    'window.split': async (ctx) => {
-      const rows = await ctx.workspaces();
-      if (rows.length < 2) return ctx.notify('至少需要两个工作区');
-      const items = rows.map((row) => `${row.label}  ${row.machine}  ${row.id}`);
-      const left = await ctx.pick({ title: '左侧窗口：选择工作区', items });
-      if (left === undefined) return;
-      const right = await ctx.pick({ title: '右侧窗口：选择工作区', items: items.filter((item) => item !== left) });
-      if (right === undefined) return;
-      const idOf = (item: string) => rows[items.indexOf(item)].id;
-      await ctx.createWindow({ workspaceId: idOf(left), position: 'left' });
-      await ctx.createWindow({ workspaceId: idOf(right), position: 'right' });
+    // 把当前工作区拆成独立窗口。
+    'window.detach': async (ctx) => {
+      const at = await front(ctx);
+      if (!at) return ctx.notify('前面没有工作区');
+      const row = (await ctx.workspaces()).find((item) => item.id === at.id);
+      await ctx.createWindow({ workspaceId: at.id, title: row?.label });
     },
     'window.toggleMain': ({ toggleMain }) => toggleMain(),
     'window.toggleSidebar': ({ toggleSidebar }) => toggleSidebar(),
