@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	maxHeight             = 32
-	defaultMaxActiveNodes = 1024
-	defaultSortedListSize = 1024
-	defaultCheckInterval  = 10 * time.Millisecond
+	maxHeight               = 32
+	defaultMaxActiveNodes   = 1024
+	defaultSortedListSize   = 1024
+	defaultSortedListLevels = 3
+	defaultCheckInterval    = 10 * time.Millisecond
 )
 
 var errClosed = errors.New("memlsm: db is closed")
@@ -238,12 +239,7 @@ type sortedList struct {
 	records []record
 }
 
-func (s *sortedList) Scan(key string, opts ...ScanOption) map[string][]Op {
-	o := parseScanOptions(opts)
-	res := make(map[string][]Op)
-	if o.emptyRange(key) {
-		return res
-	}
+func (s *sortedList) scanInto(res map[string][]Op, key string, o scanOptions) {
 	start := sort.Search(len(s.records), func(i int) bool {
 		return s.records[i].Key >= key
 	})
@@ -252,7 +248,44 @@ func (s *sortedList) Scan(key string, opts ...ScanOption) map[string][]Op {
 			break
 		}
 	}
+}
+
+func (s *sortedList) minKey() string {
+	return s.records[0].Key
+}
+
+func (s *sortedList) maxKey() string {
+	return s.records[len(s.records)-1].Key
+}
+
+type level struct {
+	lists []*sortedList
+}
+
+func (l level) Scan(key string, opts ...ScanOption) map[string][]Op {
+	o := parseScanOptions(opts)
+	res := make(map[string][]Op)
+	if o.emptyRange(key) || len(l.lists) == 0 {
+		return res
+	}
+	start := sort.Search(len(l.lists), func(i int) bool {
+		return l.lists[i].maxKey() >= key
+	})
+	for _, list := range l.lists[start:] {
+		if o.hasEnd && list.minKey() >= o.end {
+			break
+		}
+		list.scanInto(res, key, o)
+	}
 	return res
+}
+
+func (l level) records() []record {
+	var records []record
+	for _, list := range l.lists {
+		records = append(records, list.records...)
+	}
+	return records
 }
 
 type ReadOnlyList interface {
@@ -270,15 +303,16 @@ type DB interface {
 }
 
 type Config struct {
-	MaxActiveNodes int
-	SortedListSize int
-	CheckInterval  time.Duration
+	MaxActiveNodes   int
+	SortedListSize   int
+	SortedListLevels int
+	CheckInterval    time.Duration
 }
 
 type dbState struct {
 	active   *Skiplist
 	readonly []*Skiplist
-	sorted   []ReadOnlyList
+	levels   []level
 }
 
 type db struct {
@@ -286,13 +320,14 @@ type db struct {
 	state atomic.Pointer[dbState]
 	// writers tracks in-flight DB.Write calls; compaction waits for zero so
 	// every frozen skiplist is quiescent before snapshotting.
-	writers        atomic.Int64
-	maxActiveNodes int64
-	sortedListSize int
-	checkInterval  time.Duration
-	stop           chan struct{}
-	done           chan struct{}
-	closed         atomic.Bool
+	writers          atomic.Int64
+	maxActiveNodes   int64
+	sortedListSize   int
+	sortedListLevels int
+	checkInterval    time.Duration
+	stop             chan struct{}
+	done             chan struct{}
+	closed           atomic.Bool
 }
 
 func NewDB(cfg Config) DB {
@@ -302,19 +337,26 @@ func NewDB(cfg Config) DB {
 	if cfg.SortedListSize <= 0 {
 		cfg.SortedListSize = defaultSortedListSize
 	}
+	if cfg.SortedListLevels <= 0 {
+		cfg.SortedListLevels = defaultSortedListLevels
+	}
 	if cfg.CheckInterval <= 0 {
 		cfg.CheckInterval = defaultCheckInterval
 	}
 	seqno := new(atomic.Uint64)
 	d := &db{
-		seqno:          seqno,
-		maxActiveNodes: int64(cfg.MaxActiveNodes),
-		sortedListSize: cfg.SortedListSize,
-		checkInterval:  cfg.CheckInterval,
-		stop:           make(chan struct{}),
-		done:           make(chan struct{}),
+		seqno:            seqno,
+		maxActiveNodes:   int64(cfg.MaxActiveNodes),
+		sortedListSize:   cfg.SortedListSize,
+		sortedListLevels: cfg.SortedListLevels,
+		checkInterval:    cfg.CheckInterval,
+		stop:             make(chan struct{}),
+		done:             make(chan struct{}),
 	}
-	d.state.Store(&dbState{active: newSkiplistWithSeqno(seqno)})
+	d.state.Store(&dbState{
+		active: newSkiplistWithSeqno(seqno),
+		levels: make([]level, d.sortedListLevels),
+	})
 	go d.background()
 	return d
 }
@@ -332,12 +374,14 @@ func (d *db) Write(kvs []KV) error {
 
 func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 	st := d.state.Load()
-	lists := make([]ReadOnlyList, 0, 1+len(st.readonly)+len(st.sorted))
+	lists := make([]ReadOnlyList, 0, 1+len(st.readonly)+len(st.levels))
 	lists = append(lists, st.active)
 	for _, sl := range st.readonly {
 		lists = append(lists, sl)
 	}
-	lists = append(lists, st.sorted...)
+	for i := range st.levels {
+		lists = append(lists, st.levels[i])
+	}
 
 	res := make(map[string][]Op)
 	for _, list := range lists {
@@ -394,7 +438,7 @@ func (d *db) rotate() {
 	d.state.Store(&dbState{
 		active:   newSkiplistWithSeqno(d.seqno),
 		readonly: readonly,
-		sorted:   cur.sorted,
+		levels:   cur.levels,
 	})
 }
 
@@ -403,10 +447,29 @@ func (d *db) compact() {
 	if len(st.readonly) <= 1 || d.writers.Load() != 0 {
 		return
 	}
-	var records []record
+	var incoming []record
 	for _, sl := range st.readonly {
-		records = append(records, sl.snapshot()...)
+		incoming = append(incoming, sl.snapshot()...)
 	}
+	levels := append([]level(nil), st.levels...)
+	for i := range levels {
+		records := compactRecords(append(incoming, levels[i].records()...))
+		capacity := d.sortedListSize << i
+		if i < len(levels)-1 && len(records) > capacity {
+			levels[i] = level{}
+			incoming = records
+			continue
+		}
+		levels[i] = d.makeLevel(records)
+		break
+	}
+	d.state.Store(&dbState{
+		active: st.active,
+		levels: levels,
+	})
+}
+
+func compactRecords(records []record) []record {
 	sort.Slice(records, func(i, j int) bool {
 		return recordLess(records[i], records[j])
 	})
@@ -415,27 +478,36 @@ func (d *db) compact() {
 		key := records[i].Key
 		deleted := false
 		for ; i < len(records) && records[i].Key == key; i++ {
-			r := records[i]
-			if r.Type == OpDelete {
-				deleted = true
-			} else if deleted {
+			if deleted {
 				continue
 			}
+			r := records[i]
 			kept = append(kept, r)
+			if r.Type == OpDelete {
+				deleted = true
+			}
 		}
 	}
-	records = kept
-	var lists []ReadOnlyList
+	return kept
+}
+
+func (d *db) makeLevel(records []record) level {
+	lists := make([]*sortedList, 0, (len(records)+d.sortedListSize-1)/d.sortedListSize)
 	for len(records) > 0 {
-		end := min(d.sortedListSize, len(records))
+		end := 0
+		for end < len(records) {
+			key := records[end].Key
+			keyEnd := end + 1
+			for keyEnd < len(records) && records[keyEnd].Key == key {
+				keyEnd++
+			}
+			if end > 0 && keyEnd > d.sortedListSize {
+				break
+			}
+			end = keyEnd
+		}
 		lists = append(lists, &sortedList{records: append([]record(nil), records[:end]...)})
 		records = records[end:]
 	}
-	sorted := make([]ReadOnlyList, 0, len(st.sorted)+len(lists))
-	sorted = append(sorted, st.sorted...)
-	sorted = append(sorted, lists...)
-	d.state.Store(&dbState{
-		active: st.active,
-		sorted: sorted,
-	})
+	return level{lists: lists}
 }

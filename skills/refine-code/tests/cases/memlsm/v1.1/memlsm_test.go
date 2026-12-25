@@ -617,6 +617,44 @@ func waitForState(t *testing.T, impl *db, desc string, match func(*dbState) bool
 	}
 }
 
+func hasSortedLists(st *dbState) bool {
+	for _, lvl := range st.levels {
+		if len(lvl.lists) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func allSortedLists(st *dbState) []*sortedList {
+	var lists []*sortedList
+	for _, lvl := range st.levels {
+		lists = append(lists, lvl.lists...)
+	}
+	return lists
+}
+
+func checkLevelRanges(t *testing.T, st *dbState) {
+	t.Helper()
+	for li, lvl := range st.levels {
+		for i := 1; i < len(lvl.lists); i++ {
+			prev, cur := lvl.lists[i-1], lvl.lists[i]
+			if prev.maxKey() >= cur.minKey() {
+				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.maxKey(), cur.minKey())
+			}
+		}
+	}
+}
+
+func sameKey(records []record) bool {
+	for _, r := range records[1:] {
+		if r.Key != records[0].Key {
+			return false
+		}
+	}
+	return true
+}
+
 func TestSkiplistSharedSeqno(t *testing.T) {
 	seq := new(atomic.Uint64)
 	a := newSkiplistWithSeqno(seq)
@@ -641,14 +679,17 @@ func TestSkiplistSharedSeqno(t *testing.T) {
 func TestDBInitialState(t *testing.T) {
 	impl, d := openTestDB(t, Config{})
 	st := impl.state.Load()
-	if len(st.readonly) != 0 || len(st.sorted) != 0 {
-		t.Fatalf("initial readonly=%d sorted=%d, want 0", len(st.readonly), len(st.sorted))
+	if len(st.readonly) != 0 || hasSortedLists(st) {
+		t.Fatalf("initial readonly=%d sorted=%d, want 0", len(st.readonly), len(allSortedLists(st)))
+	}
+	if len(st.levels) != defaultSortedListLevels {
+		t.Fatalf("initial levels = %d, want %d", len(st.levels), defaultSortedListLevels)
 	}
 	if st.active == nil || st.active.seqno != impl.seqno {
 		t.Fatal("initial active skiplist missing or not sharing DB seqno")
 	}
-	if impl.maxActiveNodes != defaultMaxActiveNodes || impl.sortedListSize != defaultSortedListSize || impl.checkInterval != defaultCheckInterval {
-		t.Fatalf("default config not applied: max=%d sorted=%d interval=%v", impl.maxActiveNodes, impl.sortedListSize, impl.checkInterval)
+	if impl.maxActiveNodes != defaultMaxActiveNodes || impl.sortedListSize != defaultSortedListSize || impl.sortedListLevels != defaultSortedListLevels || impl.checkInterval != defaultCheckInterval {
+		t.Fatalf("default config not applied: max=%d sorted=%d levels=%d interval=%v", impl.maxActiveNodes, impl.sortedListSize, impl.sortedListLevels, impl.checkInterval)
 	}
 	if got := d.Scan(""); len(got) != 0 {
 		t.Fatalf("initial scan = %#v, want empty", got)
@@ -679,8 +720,8 @@ func TestDBAutoRotateIsolation(t *testing.T) {
 	if len(st1.readonly) != 1 || st1.readonly[0] != firstActive {
 		t.Fatalf("after first rotate readonly = %#v, want [%p]", st1.readonly, firstActive)
 	}
-	if len(st1.sorted) != 0 {
-		t.Fatalf("unexpected sorted lists after first rotate: %d", len(st1.sorted))
+	if hasSortedLists(st1) {
+		t.Fatalf("unexpected sorted lists after first rotate: %#v", st1.levels)
 	}
 	if got := firstActive.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
@@ -740,22 +781,23 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 		return st.active != active2
 	})
 	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
-		return len(st.sorted) > 0 && len(st.readonly) == 0
+		return hasSortedLists(st) && len(st.readonly) == 0
 	})
+	checkLevelRanges(t, st)
 
-	if len(st.sorted) != 3 {
-		t.Fatalf("sorted list count = %d, want 3", len(st.sorted))
+	lists := allSortedLists(st)
+	if len(lists) != 3 {
+		t.Fatalf("sorted list count = %d, want 3", len(lists))
+	}
+	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 0 || len(st.levels[2].lists) != 3 {
+		t.Fatalf("level list counts = %d/%d/%d, want 0/0/3", len(st.levels[0].lists), len(st.levels[1].lists), len(st.levels[2].lists))
 	}
 	var sawDelete bool
-	for i, list := range st.sorted {
-		sl, ok := list.(*sortedList)
-		if !ok {
-			t.Fatalf("sorted[%d] type = %T, want *sortedList", i, list)
-		}
+	for i, sl := range lists {
 		if len(sl.records) == 0 || len(sl.records) > 2 {
 			t.Fatalf("sorted[%d] size = %d, want 1..2", i, len(sl.records))
 		}
-		if i < len(st.sorted)-1 && len(sl.records) != 2 {
+		if i < len(lists)-1 && len(sl.records) != 2 {
 			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(sl.records))
 		}
 		for j, r := range sl.records {
@@ -792,6 +834,50 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	}
 }
 
+func TestDBSortedListLevelsConfig(t *testing.T) {
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes:   2,
+		SortedListSize:   2,
+		SortedListLevels: 2,
+		CheckInterval:    time.Millisecond,
+	})
+	if got := len(impl.state.Load().levels); got != 2 {
+		t.Fatalf("levels = %d, want 2", got)
+	}
+	active1 := impl.state.Load().active
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: 1},
+		KV{Key: "b", Type: OpPut, Value: 2},
+	)
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return st.active != active1
+	})
+	active2 := impl.state.Load().active
+	mustWrite(t, d,
+		KV{Key: "c", Type: OpPut, Value: 3},
+		KV{Key: "d", Type: OpPut, Value: 4},
+	)
+	waitForState(t, impl, "second rotate", func(st *dbState) bool {
+		return st.active != active2
+	})
+	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readonly) == 0
+	})
+	checkLevelRanges(t, st)
+	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 2 {
+		t.Fatalf("level list counts = %d/%d, want 0/2", len(st.levels[0].lists), len(st.levels[1].lists))
+	}
+	if got := st.levels[1].Scan("a", WithEnd("c")); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: 1}},
+		"b": {{Index: 1, Type: OpPut, Value: 2}},
+	}) {
+		t.Fatalf("level 1 range scan = %#v", got)
+	}
+	if got := d.Scan(""); len(got) != 4 {
+		t.Fatalf("scan after level compaction = %#v", got)
+	}
+}
+
 func TestDBMergeAndSeqFilter(t *testing.T) {
 	impl, d := openTestDB(t, Config{
 		MaxActiveNodes: 2,
@@ -815,7 +901,7 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 		return st.active != active2
 	})
 	waitForState(t, impl, "compaction", func(st *dbState) bool {
-		return len(st.sorted) > 0 && len(st.readonly) == 0
+		return hasSortedLists(st) && len(st.readonly) == 0
 	})
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "a3"},
@@ -1028,7 +1114,7 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 			}
 
 			waitForState(t, impl, "maintenance", func(st *dbState) bool {
-				return len(st.sorted) > 0 && len(st.readonly) <= 1
+				return hasSortedLists(st) && len(st.readonly) <= 1
 			})
 			if got := impl.seqno.Load(); got != writers*rounds {
 				t.Fatalf("seqno = %d, want %d", got, writers*rounds)
@@ -1042,13 +1128,10 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 					t.Fatal("readonly skiplist does not share DB seqno")
 				}
 			}
-			for _, list := range st.sorted {
-				sl, ok := list.(*sortedList)
-				if !ok {
-					t.Fatalf("sorted list type = %T, want *sortedList", list)
-				}
-				if len(sl.records) == 0 || len(sl.records) > impl.sortedListSize {
-					t.Fatalf("sorted list size = %d, want 1..%d", len(sl.records), impl.sortedListSize)
+			checkLevelRanges(t, st)
+			for _, sl := range allSortedLists(st) {
+				if len(sl.records) == 0 || (len(sl.records) > impl.sortedListSize && !sameKey(sl.records)) {
+					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(sl.records), impl.sortedListSize)
 				}
 			}
 

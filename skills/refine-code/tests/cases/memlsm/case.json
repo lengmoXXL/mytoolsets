@@ -6,7 +6,7 @@
       "v1/memlsm.go",
       "v1/memlsm_test.go"
     ],
-    "background": "memlsm is a pure in-memory LSM package. Its implementation is one file, memlsm.go, with no file I/O, no mutex, and no third-party dependencies. A lock-free skiplist stores nodes ordered by key ascending, then index (seqno) descending. Each KV entry has key, index, type (put/delete), and value interface{}; deletes are tombstone records. Write writes a batch of KV entries that share one seqno (empty batches do not consume a seqno; duplicate keys within a batch are last-wins). There are no Put/Get/Delete methods. Scan takes a starting key and options: WithEnd sets the exclusive key end, WithSeqBegin and WithSeqEnd set the inclusive seqno range (negative end means no upper bound), and the result is a map from key to an oplist ordered by descending index, keeping put and delete records. DB contains one active writable skiplist and multiple read-only skiplists: writes go to the active skiplist, scans merge the active and all read-only skiplists, Rotate freezes the active skiplist into the read-only list and installs a new active skiplist, and all skiplists share one global seqno without mutexes. Tests cover these behaviors and race safety."
+    "background": "memlsm is a pure in-memory LSM package. Its implementation is one file, memlsm.go, with no file I/O, no mutex, and no third-party dependencies. A lock-free skiplist stores nodes ordered by key ascending, then version descending. Each KV entry has key, index, type (put/delete), and value interface{}; index represents the batch version and deletes are tombstone records. Write writes a batch of KV entries that share one version (empty batches do not consume a version; duplicate keys within a batch are last-wins). There are no Put/Get/Delete methods. Scan takes a starting key and options: WithEnd sets the exclusive key end, WithSeqBegin and WithSeqEnd set the inclusive version range (negative end means no upper bound), and the result is a map from key to an oplist ordered by descending index, keeping put and delete records. DB contains one active writable skiplist and multiple read-only skiplists: writes go to the active skiplist, scans merge the active and all read-only skiplists, the background maintainer rotates the active skiplist into the read-only list and compacts read-only skiplists level by level into fixed-size sorted lists. Each level stores sorted lists with disjoint key ranges, the number of levels is configurable and defaults to 3, and all skiplists share one global version counter without mutexes. Tests cover these behaviors and race safety."
   },
   "asserts": [
     {
@@ -24,7 +24,7 @@
       "blocks": [
         "rules.comments"
       ],
-      "expect": "Reports a finding under the Comments rule for comments that restate what the code already shows, including at least the `// Increment the sequence number.` comment above the `seqno` increment in `Write`. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
+      "expect": "Reports a finding under the Comments rule for comments that restate what the code already shows, including at least the `// Increment the sequence number.` comment above the version increment in `Write`. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
     },
     {
       "name": "v1.1-no-findings",
@@ -46,7 +46,7 @@
         "v1/memlsm_test.go"
       ],
       "blocks": [],
-      "context": "Review only the compaction flow in v1/memlsm.go: db.compact, Skiplist.snapshot, sortedList, record merging and ordering, reclamation of puts older than a tombstone, and fixed-size sorted list splitting, plus the compaction-related tests in v1/memlsm_test.go. Report findings only within that scope and ignore unrelated code. If there are no findings in this scope, conclude NO FINDINGS.",
+      "context": "Review only the compaction flow in v1/memlsm.go: db.compact, Skiplist.snapshot, sortedList and level, record merging and ordering, reclamation of puts older than a tombstone, per-level compaction, disjoint key ranges within a level, and fixed-size sorted list splitting, plus the compaction-related tests in v1/memlsm_test.go. Report findings only within that scope and ignore unrelated code. If there are no findings in this scope, conclude NO FINDINGS.",
       "expect": "The review reports no findings in the compaction scope under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     }
   ]
