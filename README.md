@@ -74,7 +74,8 @@ configs/
 │       ├── attention-report.sh # 注意力报告 skill + ~/.agents/skills/attention-report（清理旧 code-report）
 │       ├── code-style.sh       # 代码/文档/产品体验检查 skill + ~/.agents/skills/code-style（卸载旧 product-style）
 │       ├── neovim-skill.sh
-│       └── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
+│       ├── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
+│       └── refine-code.sh      # 代码检查 skill + ~/.agents/skills/refine-code
 ├── configs/
 │   ├── agents/
 │   │   ├── command-examples.md
@@ -145,6 +146,8 @@ configs/
 │   │   └── ...
 │   ├── refine/
 │   │   └── SKILL.md           # 通用修改→检查循环，opencode/codex/pi 共享
+│   ├── refine-code/
+│   │   └── SKILL.md           # 代码检查：Easy to Understand、Consistency、Appropriate Complexity
 │   └── tests/
 │       └── run.py             # skill 回归测试
 └── tools/
