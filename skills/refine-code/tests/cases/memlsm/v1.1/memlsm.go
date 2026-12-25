@@ -50,20 +50,15 @@ type node struct {
 }
 
 type Skiplist struct {
-	head      *node
-	dbVersion *atomic.Uint64
-	size      atomic.Int64
+	head *node
+	size atomic.Int64
 }
 
 func NewSkiplist() *Skiplist {
-	return newSkiplistWithVersion(new(atomic.Uint64))
+	return &Skiplist{head: &node{}}
 }
 
-func newSkiplistWithVersion(dbVersion *atomic.Uint64) *Skiplist {
-	return &Skiplist{head: &node{}, dbVersion: dbVersion}
-}
-
-func (s *Skiplist) Write(kvs []KV) error {
+func (s *Skiplist) Write(version uint64, kvs []KV) error {
 	if len(kvs) == 0 {
 		return nil
 	}
@@ -71,7 +66,6 @@ func (s *Skiplist) Write(kvs []KV) error {
 	for i, kv := range kvs {
 		last[kv.Key] = i
 	}
-	version := s.dbVersion.Add(1)
 	for i, kv := range kvs {
 		if last[kv.Key] != i {
 			continue
@@ -136,14 +130,10 @@ func (o scanOptions) includes(version uint64) bool {
 	return version >= o.versionBegin && (o.versionEnd < 0 || version <= uint64(o.versionEnd))
 }
 
-func (o scanOptions) appendOp(res map[string][]Op, r record) bool {
-	if o.hasEnd && r.Key >= o.end {
-		return false
-	}
+func (o scanOptions) appendOp(res map[string][]Op, r record) {
 	if o.includes(r.Version) {
 		res[r.Key] = append(res[r.Key], Op{Version: r.Version, Type: r.Type, Value: r.Value})
 	}
-	return true
 }
 
 func (s *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
@@ -162,9 +152,10 @@ func (s *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
 		}
 	}
 	for n := cur; n != nil; n = n.next[0].Load() {
-		if !o.appendOp(res, n.record) {
+		if o.hasEnd && n.Key >= o.end {
 			break
 		}
+		o.appendOp(res, n.record)
 	}
 	return res
 }
@@ -226,7 +217,7 @@ func heightFor(version uint64, key string) int {
 	return min(bits.TrailingZeros64(h)+1, maxHeight)
 }
 
-func (s *Skiplist) snapshot() []record {
+func (s *Skiplist) records() []record {
 	records := make([]record, 0, s.size.Load())
 	for n := s.head.next[0].Load(); n != nil; n = n.next[0].Load() {
 		records = append(records, n.record)
@@ -243,9 +234,10 @@ func (s *sortedList) scanInto(res map[string][]Op, key string, o scanOptions) {
 		return s.records[i].Key >= key
 	})
 	for _, r := range s.records[start:] {
-		if !o.appendOp(res, r) {
+		if o.hasEnd && r.Key >= o.end {
 			break
 		}
+		o.appendOp(res, r)
 	}
 }
 
@@ -291,13 +283,9 @@ type ReadOnlyList interface {
 	Scan(key string, opts ...ScanOption) map[string][]Op
 }
 
-type WritableList interface {
+type DB interface {
 	ReadOnlyList
 	Write(kvs []KV) error
-}
-
-type DB interface {
-	WritableList
 	Close() error
 }
 
@@ -315,7 +303,7 @@ type dbState struct {
 }
 
 type db struct {
-	dbVersion *atomic.Uint64
+	dbVersion atomic.Uint64
 	state     atomic.Pointer[dbState]
 	// writers tracks in-flight DB.Write calls; compaction waits for zero so
 	// every frozen skiplist is quiescent before snapshotting.
@@ -342,9 +330,7 @@ func NewDB(cfg Config) DB {
 	if cfg.CheckInterval <= 0 {
 		cfg.CheckInterval = defaultCheckInterval
 	}
-	dbVersion := new(atomic.Uint64)
 	d := &db{
-		dbVersion:        dbVersion,
 		maxActiveNodes:   int64(cfg.MaxActiveNodes),
 		sortedListSize:   cfg.SortedListSize,
 		sortedListLevels: cfg.SortedListLevels,
@@ -353,7 +339,7 @@ func NewDB(cfg Config) DB {
 		done:             make(chan struct{}),
 	}
 	d.state.Store(&dbState{
-		active: newSkiplistWithVersion(dbVersion),
+		active: NewSkiplist(),
 		levels: make([]level, d.sortedListLevels),
 	})
 	go d.background()
@@ -364,11 +350,15 @@ func (d *db) Write(kvs []KV) error {
 	if d.closed.Load() {
 		return errClosed
 	}
+	if len(kvs) == 0 {
+		return nil
+	}
 	// Increment before loading state so compaction cannot freeze and compact
 	// the selected active skiplist while this write is in flight.
 	d.writers.Add(1)
 	defer d.writers.Add(-1)
-	return d.state.Load().active.Write(kvs)
+	version := d.dbVersion.Add(1)
+	return d.state.Load().active.Write(version, kvs)
 }
 
 func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
@@ -398,11 +388,9 @@ func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 }
 
 func (d *db) Close() error {
-	if !d.closed.CompareAndSwap(false, true) {
-		<-d.done
-		return nil
+	if d.closed.CompareAndSwap(false, true) {
+		close(d.stop)
 	}
-	close(d.stop)
 	<-d.done
 	return nil
 }
@@ -435,7 +423,7 @@ func (d *db) rotate() {
 	copy(readonly, cur.readonly)
 	readonly = append(readonly, cur.active)
 	d.state.Store(&dbState{
-		active:   newSkiplistWithVersion(d.dbVersion),
+		active:   NewSkiplist(),
 		readonly: readonly,
 		levels:   cur.levels,
 	})
@@ -448,7 +436,7 @@ func (d *db) compact() {
 	}
 	var incoming []record
 	for _, sl := range st.readonly {
-		incoming = append(incoming, sl.snapshot()...)
+		incoming = append(incoming, sl.records()...)
 	}
 	levels := append([]level(nil), st.levels...)
 	for i := range levels {
