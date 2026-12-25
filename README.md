@@ -147,7 +147,7 @@ configs/
 │   ├── refine/
 │   │   └── SKILL.md           # 通用修改→检查循环，opencode/codex/pi 共享
 │   ├── refine-code/
-│   │   └── SKILL.md           # 代码检查：Easy to Understand、Consistency、Appropriate Complexity
+│   │   └── ...               # 代码检查：Easy to Understand、Consistency、Appropriate Complexity
 │   └── tests/
 │       └── run.py             # skill 回归测试
 └── tools/
