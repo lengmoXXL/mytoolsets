@@ -102,13 +102,13 @@ func WithEnd(end string) ScanOption {
 	}
 }
 
-func WithSeqBegin(begin uint64) ScanOption {
+func WithVersionBegin(begin uint64) ScanOption {
 	return func(o *scanOptions) {
 		o.versionBegin = begin
 	}
 }
 
-func WithSeqEnd(end int64) ScanOption {
+func WithVersionEnd(end int64) ScanOption {
 	return func(o *scanOptions) {
 		o.versionEnd = end
 	}

@@ -273,7 +273,7 @@ func TestScanFromMiddleKey(t *testing.T) {
 	}
 }
 
-func TestScanSeqFilter(t *testing.T) {
+func TestScanVersionFilter(t *testing.T) {
 	m := NewSkiplist()
 	if got := m.Scan(""); len(got) != 0 {
 		t.Fatalf("empty map scan = %v", got)
@@ -293,13 +293,13 @@ func TestScanSeqFilter(t *testing.T) {
 		KV{Key: "d", Type: OpPut, Value: "d1"},
 	)
 
-	if got := m.Scan("", WithSeqEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 1, Type: OpPut, Value: "a2"}},
 		"b": {{Version: 1, Type: OpPut, Value: "b1"}},
 	}) {
 		t.Fatalf("version<=1 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Version: 2, Type: OpDelete, Value: nil},
 			{Version: 1, Type: OpPut, Value: "a2"},
@@ -309,7 +309,7 @@ func TestScanSeqFilter(t *testing.T) {
 	}) {
 		t.Fatalf("version<=2 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqEnd(3)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionEnd(3)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Version: 3, Type: OpPut, Value: "a3"},
 			{Version: 2, Type: OpDelete, Value: nil},
@@ -321,7 +321,7 @@ func TestScanSeqFilter(t *testing.T) {
 	}) {
 		t.Fatalf("version<=3 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Version: 3, Type: OpPut, Value: "a3"},
 			{Version: 2, Type: OpDelete, Value: nil},
@@ -331,25 +331,25 @@ func TestScanSeqFilter(t *testing.T) {
 	}) {
 		t.Fatalf("version>=2 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqBegin(2), WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionBegin(2), WithVersionEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 2, Type: OpDelete, Value: nil}},
 		"c": {{Version: 2, Type: OpPut, Value: "c1"}},
 	}) {
 		t.Fatalf("2<=version<=2 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqBegin(3), WithSeqEnd(-1)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := m.Scan("", WithVersionBegin(3), WithVersionEnd(-1)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 3, Type: OpPut, Value: "a3"}},
 		"d": {{Version: 3, Type: OpPut, Value: "d1"}},
 	}) {
 		t.Fatalf("version>=3 unbounded end scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqBegin(4), WithSeqEnd(-1)); len(got) != 0 {
+	if got := m.Scan("", WithVersionBegin(4), WithVersionEnd(-1)); len(got) != 0 {
 		t.Fatalf("version>=4 unbounded end scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqEnd(0)); len(got) != 0 {
+	if got := m.Scan("", WithVersionEnd(0)); len(got) != 0 {
 		t.Fatalf("version<=0 scan = %#v", got)
 	}
-	if got := m.Scan("", WithSeqBegin(3), WithSeqEnd(2)); len(got) != 0 {
+	if got := m.Scan("", WithVersionBegin(3), WithVersionEnd(2)); len(got) != 0 {
 		t.Fatalf("inverted version range scan = %#v", got)
 	}
 
@@ -357,12 +357,12 @@ func TestScanSeqFilter(t *testing.T) {
 	if len(got) != 4 || len(got["a"]) != 3 || len(got["b"]) != 1 || len(got["c"]) != 1 || len(got["d"]) != 1 {
 		t.Fatalf("default scan = %#v", got)
 	}
-	if other := m.Scan("", WithSeqEnd(-1)); !reflect.DeepEqual(other, got) {
+	if other := m.Scan("", WithVersionEnd(-1)); !reflect.DeepEqual(other, got) {
 		t.Fatalf("version end -1 scan = %#v, want %#v", other, got)
 	}
 
 	mustWriteVersion(t, m, 4, KV{Key: "a", Type: OpPut, Value: "a4"}, KV{Key: "d", Type: OpPut, Value: "d2"})
-	snapshot := m.Scan("", WithSeqEnd(3))
+	snapshot := m.Scan("", WithVersionEnd(3))
 	if _, ok := snapshot["d"]; !ok || len(snapshot["d"]) != 1 || snapshot["d"][0].Value != "d1" {
 		t.Fatalf("snapshot d ops = %#v", snapshot["d"])
 	}
@@ -540,7 +540,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 						var res map[string][]Op
 						cutoff := uint64(i + 1)
 						if i%3 == 0 {
-							res = m.Scan(start, WithEnd(end), WithSeqEnd(int64(cutoff)))
+							res = m.Scan(start, WithEnd(end), WithVersionEnd(int64(cutoff)))
 						} else {
 							res = m.Scan(start, WithEnd(end))
 						}
@@ -801,7 +801,7 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	}) {
 		t.Fatalf("scan k after compaction = %#v", got)
 	}
-	if got := d.Scan("k", WithSeqEnd(1)); len(got) != 0 {
+	if got := d.Scan("k", WithVersionEnd(1)); len(got) != 0 {
 		t.Fatalf("reclaimed old k still visible: %#v", got)
 	}
 	full := d.Scan("")
@@ -856,7 +856,7 @@ func TestDBSortedListLevelsConfig(t *testing.T) {
 	}
 }
 
-func TestDBMergeAndSeqFilter(t *testing.T) {
+func TestDBMergeAndVersionFilter(t *testing.T) {
 	impl, d := openTestDB(t, Config{
 		MaxActiveNodes: 2,
 		SortedListSize: 2,
@@ -889,13 +889,13 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	if got := impl.dbVersion.Load(); got != 3 {
 		t.Fatalf("version = %d, want 3", got)
 	}
-	if got := d.Scan("", WithSeqEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := d.Scan("", WithVersionEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 1, Type: OpPut, Value: "a1"}},
 		"b": {{Version: 1, Type: OpPut, Value: "b1"}},
 	}) {
 		t.Fatalf("version<=1 scan = %#v", got)
 	}
-	if got := d.Scan("", WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := d.Scan("", WithVersionEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Version: 2, Type: OpPut, Value: "a2"},
 			{Version: 1, Type: OpPut, Value: "a1"},
@@ -925,7 +925,7 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 			}
 		}
 	}
-	if got := d.Scan("", WithSeqBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := d.Scan("", WithVersionBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Version: 3, Type: OpPut, Value: "a3"},
 			{Version: 2, Type: OpPut, Value: "a2"},
@@ -935,19 +935,19 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	}) {
 		t.Fatalf("version>=2 scan = %#v", got)
 	}
-	if got := d.Scan("", WithSeqBegin(2), WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+	if got := d.Scan("", WithVersionBegin(2), WithVersionEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 2, Type: OpPut, Value: "a2"}},
 		"c": {{Version: 2, Type: OpPut, Value: "c1"}},
 	}) {
 		t.Fatalf("2<=version<=2 scan = %#v", got)
 	}
-	if got := d.Scan("", WithSeqBegin(4), WithSeqEnd(-1)); len(got) != 0 {
+	if got := d.Scan("", WithVersionBegin(4), WithVersionEnd(-1)); len(got) != 0 {
 		t.Fatalf("version>=4 scan = %#v, want empty", got)
 	}
-	if got := d.Scan("", WithSeqEnd(0)); len(got) != 0 {
+	if got := d.Scan("", WithVersionEnd(0)); len(got) != 0 {
 		t.Fatalf("version<=0 scan = %#v, want empty", got)
 	}
-	if got := d.Scan("", WithSeqBegin(3), WithSeqEnd(2)); len(got) != 0 {
+	if got := d.Scan("", WithVersionBegin(3), WithVersionEnd(2)); len(got) != 0 {
 		t.Fatalf("inverted version scan = %#v, want empty", got)
 	}
 	if got := d.Scan("", WithEnd("")); len(got) != 0 {
@@ -965,12 +965,12 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 		t.Fatalf("missing start scan = %#v", got)
 	}
 
-	snapshot := d.Scan("", WithSeqEnd(3))
+	snapshot := d.Scan("", WithVersionEnd(3))
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "a4"},
 		KV{Key: "d", Type: OpPut, Value: "d2"},
 	)
-	if got := d.Scan("", WithSeqEnd(3)); !reflect.DeepEqual(got, snapshot) {
+	if got := d.Scan("", WithVersionEnd(3)); !reflect.DeepEqual(got, snapshot) {
 		t.Fatalf("old version snapshot changed: %#v, want %#v", got, snapshot)
 	}
 	full := d.Scan("")
@@ -1049,7 +1049,7 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 						cutoff := uint64(i%((writers*rounds)+1) + 1)
 						filtered := i%3 == 0
 						if filtered {
-							res = d.Scan(start, WithEnd(end), WithSeqBegin(1), WithSeqEnd(int64(cutoff)))
+							res = d.Scan(start, WithEnd(end), WithVersionBegin(1), WithVersionEnd(int64(cutoff)))
 						} else {
 							res = d.Scan(start, WithEnd(end))
 						}
