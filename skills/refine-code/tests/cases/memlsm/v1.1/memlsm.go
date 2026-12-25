@@ -32,16 +32,16 @@ type KV struct {
 }
 
 type Op struct {
-	Index uint64
-	Type  OpType
-	Value interface{}
+	Version uint64
+	Type    OpType
+	Value   interface{}
 }
 
 type record struct {
-	Key   string
-	Index uint64
-	Type  OpType
-	Value interface{}
+	Key     string
+	Version uint64
+	Type    OpType
+	Value   interface{}
 }
 
 type node struct {
@@ -50,17 +50,17 @@ type node struct {
 }
 
 type Skiplist struct {
-	head  *node
-	seqno *atomic.Uint64
-	size  atomic.Int64
+	head      *node
+	dbVersion *atomic.Uint64
+	size      atomic.Int64
 }
 
 func NewSkiplist() *Skiplist {
-	return newSkiplistWithSeqno(new(atomic.Uint64))
+	return newSkiplistWithVersion(new(atomic.Uint64))
 }
 
-func newSkiplistWithSeqno(seqno *atomic.Uint64) *Skiplist {
-	return &Skiplist{head: &node{}, seqno: seqno}
+func newSkiplistWithVersion(dbVersion *atomic.Uint64) *Skiplist {
+	return &Skiplist{head: &node{}, dbVersion: dbVersion}
 }
 
 func (s *Skiplist) Write(kvs []KV) error {
@@ -71,7 +71,7 @@ func (s *Skiplist) Write(kvs []KV) error {
 	for i, kv := range kvs {
 		last[kv.Key] = i
 	}
-	seqno := s.seqno.Add(1)
+	version := s.dbVersion.Add(1)
 	for i, kv := range kvs {
 		if last[kv.Key] != i {
 			continue
@@ -81,12 +81,12 @@ func (s *Skiplist) Write(kvs []KV) error {
 			value = nil
 		}
 		n := &node{record: record{
-			Key:   kv.Key,
-			Index: seqno,
-			Type:  kv.Type,
-			Value: value,
+			Key:     kv.Key,
+			Version: version,
+			Type:    kv.Type,
+			Value:   value,
 		}}
-		s.insert(n, heightFor(seqno, kv.Key))
+		s.insert(n, heightFor(version, kv.Key))
 		s.size.Add(1)
 	}
 	return nil
@@ -95,10 +95,10 @@ func (s *Skiplist) Write(kvs []KV) error {
 type ScanOption func(*scanOptions)
 
 type scanOptions struct {
-	end      string
-	hasEnd   bool
-	seqBegin uint64
-	seqEnd   int64
+	end          string
+	hasEnd       bool
+	versionBegin uint64
+	versionEnd   int64
 }
 
 func WithEnd(end string) ScanOption {
@@ -110,18 +110,18 @@ func WithEnd(end string) ScanOption {
 
 func WithSeqBegin(begin uint64) ScanOption {
 	return func(o *scanOptions) {
-		o.seqBegin = begin
+		o.versionBegin = begin
 	}
 }
 
 func WithSeqEnd(end int64) ScanOption {
 	return func(o *scanOptions) {
-		o.seqEnd = end
+		o.versionEnd = end
 	}
 }
 
 func parseScanOptions(opts []ScanOption) scanOptions {
-	o := scanOptions{seqEnd: -1}
+	o := scanOptions{versionEnd: -1}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -129,19 +129,19 @@ func parseScanOptions(opts []ScanOption) scanOptions {
 }
 
 func (o scanOptions) emptyRange(key string) bool {
-	return (o.hasEnd && key >= o.end) || (o.seqEnd >= 0 && o.seqBegin > uint64(o.seqEnd))
+	return (o.hasEnd && key >= o.end) || (o.versionEnd >= 0 && o.versionBegin > uint64(o.versionEnd))
 }
 
-func (o scanOptions) includes(index uint64) bool {
-	return index >= o.seqBegin && (o.seqEnd < 0 || index <= uint64(o.seqEnd))
+func (o scanOptions) includes(version uint64) bool {
+	return version >= o.versionBegin && (o.versionEnd < 0 || version <= uint64(o.versionEnd))
 }
 
 func (o scanOptions) appendOp(res map[string][]Op, r record) bool {
 	if o.hasEnd && r.Key >= o.end {
 		return false
 	}
-	if o.includes(r.Index) {
-		res[r.Key] = append(res[r.Key], Op{Index: r.Index, Type: r.Type, Value: r.Value})
+	if o.includes(r.Version) {
+		res[r.Key] = append(res[r.Key], Op{Version: r.Version, Type: r.Type, Value: r.Value})
 	}
 	return true
 }
@@ -200,19 +200,19 @@ func recordLess(a, b record) bool {
 	if a.Key != b.Key {
 		return a.Key < b.Key
 	}
-	return a.Index > b.Index
+	return a.Version > b.Version
 }
 
 // The deterministic hash avoids shared random state in the lock-free write
-// path; the key varies heights within one batch, and seqno varies heights for
-// the same key across batches.
-func heightFor(seqno uint64, key string) int {
+// path; the key varies heights within one batch, and the version varies heights
+// for the same key across batches.
+func heightFor(version uint64, key string) int {
 	const (
 		fnvOffset = 14695981039346656037
 		fnvPrime  = 1099511628211
 	)
 	h := uint64(fnvOffset)
-	h ^= seqno
+	h ^= version
 	h *= fnvPrime
 	for i := 0; i < len(key); i++ {
 		h ^= uint64(key[i])
@@ -315,8 +315,8 @@ type dbState struct {
 }
 
 type db struct {
-	seqno *atomic.Uint64
-	state atomic.Pointer[dbState]
+	dbVersion *atomic.Uint64
+	state     atomic.Pointer[dbState]
 	// writers tracks in-flight DB.Write calls; compaction waits for zero so
 	// every frozen skiplist is quiescent before snapshotting.
 	writers          atomic.Int64
@@ -342,9 +342,9 @@ func NewDB(cfg Config) DB {
 	if cfg.CheckInterval <= 0 {
 		cfg.CheckInterval = defaultCheckInterval
 	}
-	seqno := new(atomic.Uint64)
+	dbVersion := new(atomic.Uint64)
 	d := &db{
-		seqno:            seqno,
+		dbVersion:        dbVersion,
 		maxActiveNodes:   int64(cfg.MaxActiveNodes),
 		sortedListSize:   cfg.SortedListSize,
 		sortedListLevels: cfg.SortedListLevels,
@@ -353,7 +353,7 @@ func NewDB(cfg Config) DB {
 		done:             make(chan struct{}),
 	}
 	d.state.Store(&dbState{
-		active: newSkiplistWithSeqno(seqno),
+		active: newSkiplistWithVersion(dbVersion),
 		levels: make([]level, d.sortedListLevels),
 	})
 	go d.background()
@@ -391,7 +391,7 @@ func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 	}
 	for _, ops := range res {
 		sort.Slice(ops, func(i, j int) bool {
-			return ops[i].Index > ops[j].Index
+			return ops[i].Version > ops[j].Version
 		})
 	}
 	return res
@@ -435,7 +435,7 @@ func (d *db) rotate() {
 	copy(readonly, cur.readonly)
 	readonly = append(readonly, cur.active)
 	d.state.Store(&dbState{
-		active:   newSkiplistWithSeqno(d.seqno),
+		active:   newSkiplistWithVersion(d.dbVersion),
 		readonly: readonly,
 		levels:   cur.levels,
 	})
@@ -453,8 +453,10 @@ func (d *db) compact() {
 	levels := append([]level(nil), st.levels...)
 	for i := range levels {
 		records := compactRecords(append(incoming, levels[i].records()...))
-		capacity := d.sortedListSize << i
-		if i < len(levels)-1 && len(records) > capacity {
+		// The whole-level budget doubles per level; overflow empties the level
+		// and cascades its records down, with the last level absorbing all.
+		levelBudget := d.sortedListSize << i
+		if i < len(levels)-1 && len(records) > levelBudget {
 			levels[i] = level{}
 			incoming = records
 			continue
