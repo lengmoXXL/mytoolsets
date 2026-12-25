@@ -64,6 +64,7 @@ from pathlib import Path
 SKILLS_DIR = Path(__file__).resolve().parents[1]
 SKILL_RESOURCES = {
     "code-style": (),
+    "refine-code": (),
     "attention-report": (
         "components.md", "diagrams.md", "notebook.css", "outline.js",
     ),
