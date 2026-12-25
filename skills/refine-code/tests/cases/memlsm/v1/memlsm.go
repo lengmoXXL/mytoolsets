@@ -129,10 +129,16 @@ func (m *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
 	if cfg.seqEnd >= 0 && cfg.seqBegin > uint64(cfg.seqEnd) {
 		return res
 	}
-	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
-		if n.key < key {
-			continue
+	pred := m.head
+	var cur *node
+	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
+		cur = pred.next[lvl].Load()
+		for cur != nil && cur.key < key {
+			pred = cur
+			cur = pred.next[lvl].Load()
 		}
+	}
+	for n := cur; n != nil; n = n.next[0].Load() {
 		if cfg.hasEnd && n.key >= cfg.end {
 			break
 		}
@@ -154,14 +160,11 @@ func (m *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
 func (m *Skiplist) insert(n *node, height int) {
 	preds := make([]*node, height)
 	succs := make([]*node, height)
-	for lvl := 0; ; {
+	for lvl := 0; lvl < height; {
 		m.find(n, height, preds, succs)
 		n.next[lvl].Store(succs[lvl])
 		if preds[lvl].next[lvl].CompareAndSwap(succs[lvl], n) {
 			lvl++
-			if lvl >= height {
-				return
-			}
 		}
 	}
 }
@@ -186,6 +189,34 @@ func less(a, b *node) bool {
 		return a.key < b.key
 	}
 	return a.index > b.index
+}
+
+// heightFor picks a skiplist height from a deterministic hash of seqno and key.
+// The deterministic hash avoids shared random state in the lock-free write
+// path; the key varies heights within one batch, and seqno varies heights for
+// the same key across batches.
+func heightFor(seqno uint64, key string) int {
+	const (
+		fnvOffset = 14695981039346656037
+		fnvPrime  = 1099511628211
+	)
+	h := uint64(fnvOffset)
+	h ^= seqno
+	h *= fnvPrime
+	for i := 0; i < len(key); i++ {
+		h ^= uint64(key[i])
+		h *= fnvPrime
+	}
+	h ^= h >> 30
+	h *= 0xbf58476d1ce4e5b9
+	h ^= h >> 27
+	h *= 0x94d049bb133111eb
+	h ^= h >> 31
+	height := bits.TrailingZeros64(h) + 1
+	if height > maxHeight {
+		height = maxHeight
+	}
+	return height
 }
 
 type ReadOnlySkiplist interface {
@@ -259,32 +290,4 @@ func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 		})
 	}
 	return res
-}
-
-// heightFor picks a skiplist height from a deterministic hash of seqno and key.
-// The deterministic hash avoids shared random state in the lock-free write
-// path; the key varies heights within one batch, and seqno varies heights for
-// the same key across batches.
-func heightFor(seqno uint64, key string) int {
-	const (
-		fnvOffset = 14695981039346656037
-		fnvPrime  = 1099511628211
-	)
-	h := uint64(fnvOffset)
-	h ^= seqno
-	h *= fnvPrime
-	for i := 0; i < len(key); i++ {
-		h ^= uint64(key[i])
-		h *= fnvPrime
-	}
-	h ^= h >> 30
-	h *= 0xbf58476d1ce4e5b9
-	h ^= h >> 27
-	h *= 0x94d049bb133111eb
-	h ^= h >> 31
-	height := bits.TrailingZeros64(h) + 1
-	if height > maxHeight {
-		height = maxHeight
-	}
-	return height
 }

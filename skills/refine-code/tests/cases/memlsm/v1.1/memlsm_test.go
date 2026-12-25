@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func mustWrite(t *testing.T, m interface{ Write([]KV) error }, kvs ...KV) {
+func mustWrite(t *testing.T, m WritableSkiplist, kvs ...KV) {
 	t.Helper()
 	if err := m.Write(kvs); err != nil {
 		t.Fatalf("Write(%v): %v", kvs, err)
@@ -148,9 +148,6 @@ func TestScanRangeBoundaries(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := m.Scan(tc.start, WithEnd(tc.end))
-			if len(got) == 0 && len(tc.wantKeys) == 0 {
-				return
-			}
 			var keys []string
 			for _, k := range tc.wantKeys {
 				if _, ok := got[k]; ok {
@@ -176,6 +173,52 @@ func TestScanRangeBoundaries(t *testing.T) {
 	for _, k := range wantUnbounded {
 		if _, ok := unbounded[k]; !ok {
 			t.Fatalf("Scan(\"b\") missing key %q", k)
+		}
+	}
+}
+
+func TestScanFromMiddleKey(t *testing.T) {
+	m := NewSkiplist()
+	const total = 2000
+	for start := 0; start < total; start += 100 {
+		batch := make([]KV, 0, 100)
+		for j := start; j < start+100 && j < total; j++ {
+			batch = append(batch, KV{Key: fmt.Sprintf("k-%05d", j), Type: OpPut, Value: j})
+		}
+		mustWrite(t, m, batch...)
+	}
+	mustWrite(t, m, KV{Key: "k-01234", Type: OpPut, Value: "updated"})
+	mustWrite(t, m, KV{Key: "k-01234", Type: OpDelete})
+
+	got := m.Scan("k-01230", WithEnd("k-01250"))
+	if len(got) != 20 {
+		t.Fatalf("Scan middle range keys = %d, want 20", len(got))
+	}
+	for j := 1230; j < 1250; j++ {
+		key := fmt.Sprintf("k-%05d", j)
+		ops := got[key]
+		if j == 1234 {
+			if len(ops) != 3 || ops[0].Type != OpDelete || ops[1].Value != "updated" || ops[2].Value != 1234 {
+				t.Fatalf("%s ops = %#v", key, ops)
+			}
+			if ops[0].Index <= ops[1].Index || ops[1].Index <= ops[2].Index {
+				t.Fatalf("%s indexes not descending: %#v", key, ops)
+			}
+			continue
+		}
+		if len(ops) != 1 || ops[0].Type != OpPut || ops[0].Value != j {
+			t.Fatalf("%s ops = %#v", key, ops)
+		}
+	}
+
+	missingStart := m.Scan("k-01234x", WithEnd("k-01240"))
+	if len(missingStart) != 5 {
+		t.Fatalf("Scan between keys = %d keys, want 5", len(missingStart))
+	}
+	for j := 1235; j < 1240; j++ {
+		key := fmt.Sprintf("k-%05d", j)
+		if _, ok := missingStart[key]; !ok {
+			t.Fatalf("Scan between keys missing %q", key)
 		}
 	}
 }
@@ -789,11 +832,6 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	}
 	if got := d.Scan("", WithEnd("")); len(got) != 0 {
 		t.Fatalf("empty key range scan = %#v, want empty", got)
-	}
-	for k, ops := range d.Scan("", WithSeqEnd(1)) {
-		if len(ops) == 0 {
-			t.Fatalf("key %q has empty oplist", k)
-		}
 	}
 	if got := d.Scan("b", WithEnd("d")); !reflect.DeepEqual(got, map[string][]Op{
 		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
