@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func mustWrite(t *testing.T, m WritableSkiplist, kvs ...KV) {
+func mustWrite(t *testing.T, m WritableList, kvs ...KV) {
 	t.Helper()
 	if err := m.Write(kvs); err != nil {
 		t.Fatalf("Write(%v): %v", kvs, err)
@@ -22,6 +22,57 @@ func listNodes(m *Skiplist) []*node {
 		nodes = append(nodes, n)
 	}
 	return nodes
+}
+
+func verifyBatchHistory(t *testing.T, list ReadOnlyList, writers, rounds, ownKeys, shared int) {
+	t.Helper()
+	full := list.Scan("")
+	for w := 0; w < writers; w++ {
+		batchIndexes := make(map[int]uint64)
+		for j := 0; j < ownKeys; j++ {
+			key := fmt.Sprintf("own-%02d-%02d", w, j)
+			ops := full[key]
+			if len(ops) != rounds {
+				t.Fatalf("%s ops = %d, want %d", key, len(ops), rounds)
+			}
+			last := ops[0]
+			if last.Type != OpPut || last.Value != (rounds-1)*1000+j {
+				t.Fatalf("%s newest op = %#v", key, last)
+			}
+			for i := 1; i < len(ops); i++ {
+				if ops[i-1].Index <= ops[i].Index {
+					t.Fatalf("%s indexes not descending at %d", key, i)
+				}
+			}
+			for _, op := range ops {
+				round := op.Value.(int) / 1000
+				if prev, ok := batchIndexes[round]; ok {
+					if prev != op.Index {
+						t.Fatalf("writer %d round %d indexes differ: %d vs %d", w, round, prev, op.Index)
+					}
+				} else {
+					batchIndexes[round] = op.Index
+				}
+			}
+		}
+		for r := 1; r < rounds; r++ {
+			if batchIndexes[r-1] >= batchIndexes[r] {
+				t.Fatalf("writer %d batch indexes not increasing: %d then %d", w, batchIndexes[r-1], batchIndexes[r])
+			}
+		}
+	}
+	for s := 0; s < shared; s++ {
+		key := fmt.Sprintf("shared-%02d", s)
+		ops := full[key]
+		if len(ops) != writers*rounds {
+			t.Fatalf("%s ops = %d, want %d", key, len(ops), writers*rounds)
+		}
+		for i := 1; i < len(ops); i++ {
+			if ops[i-1].Index <= ops[i].Index {
+				t.Fatalf("%s indexes not descending at %d", key, i)
+			}
+		}
+	}
 }
 
 func TestWriteBatch(t *testing.T) {
@@ -391,16 +442,16 @@ func TestNodeOrdering(t *testing.T) {
 	}
 	for i := 1; i < len(nodes); i++ {
 		prev, cur := nodes[i-1], nodes[i]
-		if prev.key > cur.key {
-			t.Fatalf("keys not ascending: %q before %q", prev.key, cur.key)
+		if prev.Key > cur.Key {
+			t.Fatalf("keys not ascending: %q before %q", prev.Key, cur.Key)
 		}
-		if prev.key == cur.key && prev.index <= cur.index {
-			t.Fatalf("same-key indexes not descending: %d before %d for %q", prev.index, cur.index, prev.key)
+		if prev.Key == cur.Key && prev.Index <= cur.Index {
+			t.Fatalf("same-key indexes not descending: %d before %d for %q", prev.Index, cur.Index, prev.Key)
 		}
 	}
 	for _, n := range nodes {
-		if n.typ == OpDelete && n.value != nil {
-			t.Fatalf("delete node %q index %d has value %#v", n.key, n.index, n.value)
+		if n.Type == OpDelete && n.Value != nil {
+			t.Fatalf("delete node %q index %d has value %#v", n.Key, n.Index, n.Value)
 		}
 	}
 	cOps := m.Scan("c", WithEnd("d"))["c"]
@@ -535,61 +586,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 			if got := m.seqno.Load(); got != writers*rounds {
 				t.Fatalf("seqno = %d, want %d", got, writers*rounds)
 			}
-			full := m.Scan("")
-			for w := 0; w < writers; w++ {
-				batchIndexes := make(map[int]uint64)
-				for j := 0; j < ownKeys; j++ {
-					key := fmt.Sprintf("own-%02d-%02d", w, j)
-					ops := full[key]
-					if len(ops) != rounds {
-						t.Fatalf("%s ops = %d, want %d", key, len(ops), rounds)
-					}
-					last := ops[0]
-					if last.Type != OpPut || last.Value != (rounds-1)*1000+j {
-						t.Fatalf("%s newest op = %#v", key, last)
-					}
-					for i := 1; i < len(ops); i++ {
-						if ops[i-1].Index <= ops[i].Index {
-							t.Fatalf("%s indexes not descending at %d", key, i)
-						}
-					}
-					for _, op := range ops {
-						round := op.Value.(int) / 1000
-						if prev, ok := batchIndexes[round]; ok {
-							if prev != op.Index {
-								t.Fatalf("writer %d round %d indexes differ: %d vs %d", w, round, prev, op.Index)
-							}
-						} else {
-							batchIndexes[round] = op.Index
-						}
-					}
-				}
-				for r := 1; r < rounds; r++ {
-					if batchIndexes[r-1] >= batchIndexes[r] {
-						t.Fatalf("writer %d batch indexes not increasing: %d then %d", w, batchIndexes[r-1], batchIndexes[r])
-					}
-				}
-			}
-			seenShared := 0
-			for s := 0; s < shared; s++ {
-				key := fmt.Sprintf("shared-%02d", s)
-				ops, ok := full[key]
-				if !ok {
-					continue
-				}
-				seenShared++
-				if len(ops) != writers*rounds {
-					t.Fatalf("%s ops = %d, want %d", key, len(ops), writers*rounds)
-				}
-				for i := 1; i < len(ops); i++ {
-					if ops[i-1].Index <= ops[i].Index {
-						t.Fatalf("%s indexes not descending at %d", key, i)
-					}
-				}
-			}
-			if seenShared != shared {
-				t.Fatalf("shared keys seen = %d, want %d", seenShared, shared)
-			}
+			verifyBatchHistory(t, m, writers, rounds, ownKeys, shared)
 		})
 	}
 }
@@ -762,15 +759,15 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(sl.records))
 		}
 		for j, r := range sl.records {
-			if r.key == "k" {
-				if r.typ != OpDelete || r.value != nil {
+			if r.Key == "k" {
+				if r.Type != OpDelete || r.Value != nil {
 					t.Fatalf("reclaimed k record = %#v", r)
 				}
 				sawDelete = true
 			}
 			if j > 0 {
 				prev := sl.records[j-1]
-				if prev.key > r.key || (prev.key == r.key && prev.index <= r.index) {
+				if prev.Key > r.Key || (prev.Key == r.Key && prev.Index <= r.Index) {
 					t.Fatalf("sorted[%d] not ordered: %#v then %#v", i, prev, r)
 				}
 			}
@@ -1055,53 +1052,7 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 				}
 			}
 
-			full := d.Scan("")
-			for w := 0; w < writers; w++ {
-				batchIndexes := make(map[int]uint64)
-				for j := 0; j < ownKeys; j++ {
-					key := fmt.Sprintf("own-%02d-%02d", w, j)
-					ops := full[key]
-					if len(ops) != rounds {
-						t.Fatalf("%s ops = %d, want %d", key, len(ops), rounds)
-					}
-					last := ops[0]
-					if last.Type != OpPut || last.Value != (rounds-1)*1000+j {
-						t.Fatalf("%s newest op = %#v", key, last)
-					}
-					for i := 1; i < len(ops); i++ {
-						if ops[i-1].Index <= ops[i].Index {
-							t.Fatalf("%s indexes not descending at %d", key, i)
-						}
-					}
-					for _, op := range ops {
-						round := op.Value.(int) / 1000
-						if prev, ok := batchIndexes[round]; ok {
-							if prev != op.Index {
-								t.Fatalf("writer %d round %d indexes differ: %d vs %d", w, round, prev, op.Index)
-							}
-						} else {
-							batchIndexes[round] = op.Index
-						}
-					}
-				}
-				for r := 1; r < rounds; r++ {
-					if batchIndexes[r-1] >= batchIndexes[r] {
-						t.Fatalf("writer %d batch indexes not increasing: %d then %d", w, batchIndexes[r-1], batchIndexes[r])
-					}
-				}
-			}
-			for s := 0; s < shared; s++ {
-				key := fmt.Sprintf("shared-%02d", s)
-				ops := full[key]
-				if len(ops) != writers*rounds {
-					t.Fatalf("%s ops = %d, want %d", key, len(ops), writers*rounds)
-				}
-				for i := 1; i < len(ops); i++ {
-					if ops[i-1].Index <= ops[i].Index {
-						t.Fatalf("%s indexes not descending at %d", key, i)
-					}
-				}
-			}
+			verifyBatchHistory(t, d, writers, rounds, ownKeys, shared)
 		})
 	}
 }

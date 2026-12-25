@@ -36,12 +36,16 @@ type Op struct {
 	Value interface{}
 }
 
+type record struct {
+	Key   string
+	Index uint64
+	Type  OpType
+	Value interface{}
+}
+
 type node struct {
-	key   string
-	index uint64
-	typ   OpType
-	value interface{}
-	next  [maxHeight]atomic.Pointer[node]
+	record
+	next [maxHeight]atomic.Pointer[node]
 }
 
 type Skiplist struct {
@@ -58,7 +62,7 @@ func newSkiplistWithSeqno(seqno *atomic.Uint64) *Skiplist {
 	return &Skiplist{head: &node{}, seqno: seqno}
 }
 
-func (m *Skiplist) Write(kvs []KV) error {
+func (s *Skiplist) Write(kvs []KV) error {
 	if len(kvs) == 0 {
 		return nil
 	}
@@ -66,7 +70,7 @@ func (m *Skiplist) Write(kvs []KV) error {
 	for i, kv := range kvs {
 		last[kv.Key] = i
 	}
-	seqno := m.seqno.Add(1)
+	seqno := s.seqno.Add(1)
 	for i, kv := range kvs {
 		if last[kv.Key] != i {
 			continue
@@ -75,14 +79,14 @@ func (m *Skiplist) Write(kvs []KV) error {
 		if kv.Type == OpDelete {
 			value = nil
 		}
-		n := &node{
-			key:   kv.Key,
-			index: seqno,
-			typ:   kv.Type,
-			value: value,
-		}
-		m.insert(n, heightFor(seqno, kv.Key))
-		m.size.Add(1)
+		n := &node{record: record{
+			Key:   kv.Key,
+			Index: seqno,
+			Type:  kv.Type,
+			Value: value,
+		}}
+		s.insert(n, heightFor(seqno, kv.Key))
+		s.size.Add(1)
 	}
 	return nil
 }
@@ -116,11 +120,11 @@ func WithSeqEnd(end int64) ScanOption {
 }
 
 func parseScanOptions(opts []ScanOption) scanOptions {
-	cfg := scanOptions{seqEnd: -1}
+	o := scanOptions{seqEnd: -1}
 	for _, opt := range opts {
-		opt(&cfg)
+		opt(&o)
 	}
-	return cfg
+	return o
 }
 
 func (o scanOptions) emptyRange(key string) bool {
@@ -131,44 +135,44 @@ func (o scanOptions) includes(index uint64) bool {
 	return index >= o.seqBegin && (o.seqEnd < 0 || index <= uint64(o.seqEnd))
 }
 
-func (o scanOptions) appendOp(res map[string][]Op, key string, index uint64, typ OpType, value interface{}) bool {
-	if o.hasEnd && key >= o.end {
+func (o scanOptions) appendOp(res map[string][]Op, r record) bool {
+	if o.hasEnd && r.Key >= o.end {
 		return false
 	}
-	if o.includes(index) {
-		res[key] = append(res[key], Op{Index: index, Type: typ, Value: value})
+	if o.includes(r.Index) {
+		res[r.Key] = append(res[r.Key], Op{Index: r.Index, Type: r.Type, Value: r.Value})
 	}
 	return true
 }
 
-func (m *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
-	cfg := parseScanOptions(opts)
+func (s *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
+	o := parseScanOptions(opts)
 	res := make(map[string][]Op)
-	if cfg.emptyRange(key) {
+	if o.emptyRange(key) {
 		return res
 	}
-	pred := m.head
+	pred := s.head
 	var cur *node
 	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
 		cur = pred.next[lvl].Load()
-		for cur != nil && cur.key < key {
+		for cur != nil && cur.Key < key {
 			pred = cur
 			cur = pred.next[lvl].Load()
 		}
 	}
 	for n := cur; n != nil; n = n.next[0].Load() {
-		if !cfg.appendOp(res, n.key, n.index, n.typ, n.value) {
+		if !o.appendOp(res, n.record) {
 			break
 		}
 	}
 	return res
 }
 
-func (m *Skiplist) insert(n *node, height int) {
+func (s *Skiplist) insert(n *node, height int) {
 	preds := make([]*node, height)
 	succs := make([]*node, height)
 	for lvl := 0; lvl < height; {
-		m.find(n, height, preds, succs)
+		s.find(n, height, preds, succs)
 		n.next[lvl].Store(succs[lvl])
 		if preds[lvl].next[lvl].CompareAndSwap(succs[lvl], n) {
 			lvl++
@@ -176,11 +180,11 @@ func (m *Skiplist) insert(n *node, height int) {
 	}
 }
 
-func (m *Skiplist) find(n *node, height int, preds, succs []*node) {
-	pred := m.head
+func (s *Skiplist) find(n *node, height int, preds, succs []*node) {
+	pred := s.head
 	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
 		succ := pred.next[lvl].Load()
-		for succ != nil && less(succ, n) {
+		for succ != nil && recordLess(succ.record, n.record) {
 			pred = succ
 			succ = pred.next[lvl].Load()
 		}
@@ -191,15 +195,11 @@ func (m *Skiplist) find(n *node, height int, preds, succs []*node) {
 	}
 }
 
-func keyIndexLess(aKey string, aIndex uint64, bKey string, bIndex uint64) bool {
-	if aKey != bKey {
-		return aKey < bKey
+func recordLess(a, b record) bool {
+	if a.Key != b.Key {
+		return a.Key < b.Key
 	}
-	return aIndex > bIndex
-}
-
-func less(a, b *node) bool {
-	return keyIndexLess(a.key, a.index, b.key, b.index)
+	return a.Index > b.Index
 }
 
 // The deterministic hash avoids shared random state in the lock-free write
@@ -222,31 +222,15 @@ func heightFor(seqno uint64, key string) int {
 	h ^= h >> 27
 	h *= 0x94d049bb133111eb
 	h ^= h >> 31
-	height := bits.TrailingZeros64(h) + 1
-	if height > maxHeight {
-		height = maxHeight
-	}
-	return height
+	return min(bits.TrailingZeros64(h)+1, maxHeight)
 }
 
-func (m *Skiplist) snapshot() []record {
-	records := make([]record, 0, m.size.Load())
-	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
-		records = append(records, record{
-			key:   n.key,
-			index: n.index,
-			typ:   n.typ,
-			value: n.value,
-		})
+func (s *Skiplist) snapshot() []record {
+	records := make([]record, 0, s.size.Load())
+	for n := s.head.next[0].Load(); n != nil; n = n.next[0].Load() {
+		records = append(records, n.record)
 	}
 	return records
-}
-
-type record struct {
-	key   string
-	index uint64
-	typ   OpType
-	value interface{}
 }
 
 type sortedList struct {
@@ -254,33 +238,33 @@ type sortedList struct {
 }
 
 func (s *sortedList) Scan(key string, opts ...ScanOption) map[string][]Op {
-	cfg := parseScanOptions(opts)
+	o := parseScanOptions(opts)
 	res := make(map[string][]Op)
-	if cfg.emptyRange(key) {
+	if o.emptyRange(key) {
 		return res
 	}
 	start := sort.Search(len(s.records), func(i int) bool {
-		return s.records[i].key >= key
+		return s.records[i].Key >= key
 	})
 	for _, r := range s.records[start:] {
-		if !cfg.appendOp(res, r.key, r.index, r.typ, r.value) {
+		if !o.appendOp(res, r) {
 			break
 		}
 	}
 	return res
 }
 
-type ReadOnlySkiplist interface {
+type ReadOnlyList interface {
 	Scan(key string, opts ...ScanOption) map[string][]Op
 }
 
-type WritableSkiplist interface {
-	ReadOnlySkiplist
+type WritableList interface {
+	ReadOnlyList
 	Write(kvs []KV) error
 }
 
 type DB interface {
-	WritableSkiplist
+	WritableList
 	Close() error
 }
 
@@ -293,7 +277,7 @@ type Config struct {
 type dbState struct {
 	active   *Skiplist
 	readonly []*Skiplist
-	sorted   []ReadOnlySkiplist
+	sorted   []ReadOnlyList
 }
 
 type db struct {
@@ -347,7 +331,7 @@ func (d *db) Write(kvs []KV) error {
 
 func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 	st := d.state.Load()
-	lists := make([]ReadOnlySkiplist, 0, 1+len(st.readonly)+len(st.sorted))
+	lists := make([]ReadOnlyList, 0, 1+len(st.readonly)+len(st.sorted))
 	lists = append(lists, st.active)
 	for _, sl := range st.readonly {
 		lists = append(lists, sl)
@@ -397,76 +381,60 @@ func (d *db) maintain() {
 	st := d.state.Load()
 	if st.active.size.Load() >= d.maxActiveNodes {
 		d.rotate()
-		st = d.state.Load()
 	}
-	if len(st.readonly) > 1 && d.writers.Load() == 0 {
-		d.compact()
-	}
+	d.compact()
 }
 
 func (d *db) rotate() {
-	for {
-		cur := d.state.Load()
-		readonly := make([]*Skiplist, len(cur.readonly), len(cur.readonly)+1)
-		copy(readonly, cur.readonly)
-		readonly = append(readonly, cur.active)
-		next := &dbState{
-			active:   newSkiplistWithSeqno(d.seqno),
-			readonly: readonly,
-			sorted:   cur.sorted,
-		}
-		if d.state.CompareAndSwap(cur, next) {
-			return
-		}
-	}
+	cur := d.state.Load()
+	readonly := make([]*Skiplist, len(cur.readonly), len(cur.readonly)+1)
+	copy(readonly, cur.readonly)
+	readonly = append(readonly, cur.active)
+	d.state.Store(&dbState{
+		active:   newSkiplistWithSeqno(d.seqno),
+		readonly: readonly,
+		sorted:   cur.sorted,
+	})
 }
 
 func (d *db) compact() {
-	for {
-		st := d.state.Load()
-		if len(st.readonly) <= 1 || d.writers.Load() != 0 {
-			return
-		}
-		var records []record
-		for _, sl := range st.readonly {
-			records = append(records, sl.snapshot()...)
-		}
-		sort.Slice(records, func(i, j int) bool {
-			return keyIndexLess(records[i].key, records[i].index, records[j].key, records[j].index)
-		})
-		kept := records[:0]
-		for i := 0; i < len(records); {
-			key := records[i].key
-			deleted := false
-			for ; i < len(records) && records[i].key == key; i++ {
-				r := records[i]
-				if r.typ == OpDelete {
-					deleted = true
-				} else if deleted {
-					continue
-				}
-				kept = append(kept, r)
+	st := d.state.Load()
+	if len(st.readonly) <= 1 || d.writers.Load() != 0 {
+		return
+	}
+	var records []record
+	for _, sl := range st.readonly {
+		records = append(records, sl.snapshot()...)
+	}
+	sort.Slice(records, func(i, j int) bool {
+		return recordLess(records[i], records[j])
+	})
+	kept := records[:0]
+	for i := 0; i < len(records); {
+		key := records[i].Key
+		deleted := false
+		for ; i < len(records) && records[i].Key == key; i++ {
+			r := records[i]
+			if r.Type == OpDelete {
+				deleted = true
+			} else if deleted {
+				continue
 			}
-		}
-		records = kept
-		var lists []ReadOnlySkiplist
-		for len(records) > 0 {
-			end := d.sortedListSize
-			if end > len(records) {
-				end = len(records)
-			}
-			lists = append(lists, &sortedList{records: append([]record(nil), records[:end]...)})
-			records = records[end:]
-		}
-		sorted := make([]ReadOnlySkiplist, 0, len(st.sorted)+len(lists))
-		sorted = append(sorted, st.sorted...)
-		sorted = append(sorted, lists...)
-		next := &dbState{
-			active: st.active,
-			sorted: sorted,
-		}
-		if d.state.CompareAndSwap(st, next) {
-			return
+			kept = append(kept, r)
 		}
 	}
+	records = kept
+	var lists []ReadOnlyList
+	for len(records) > 0 {
+		end := min(d.sortedListSize, len(records))
+		lists = append(lists, &sortedList{records: append([]record(nil), records[:end]...)})
+		records = records[end:]
+	}
+	sorted := make([]ReadOnlyList, 0, len(st.sorted)+len(lists))
+	sorted = append(sorted, st.sorted...)
+	sorted = append(sorted, lists...)
+	d.state.Store(&dbState{
+		active: st.active,
+		sorted: sorted,
+	})
 }
