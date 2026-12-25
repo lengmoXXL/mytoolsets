@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func mustWrite(t *testing.T, m WritableSkiplist, kvs ...KV) {
@@ -593,13 +594,30 @@ func TestConcurrentWriteScan(t *testing.T) {
 	}
 }
 
-func dbImpl(t *testing.T, d DB) *db {
+func openTestDB(t *testing.T, cfg Config) (*db, DB) {
 	t.Helper()
+	d := NewDB(cfg)
+	t.Cleanup(func() { _ = d.Close() })
 	impl, ok := d.(*db)
 	if !ok {
 		t.Fatalf("NewDB returned %T, want *db", d)
 	}
-	return impl
+	return impl, d
+}
+
+func waitForState(t *testing.T, impl *db, desc string, match func(*dbState) bool) *dbState {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		st := impl.state.Load()
+		if match(st) {
+			return st
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timeout waiting for %s", desc)
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func TestSkiplistSharedSeqno(t *testing.T) {
@@ -624,143 +642,184 @@ func TestSkiplistSharedSeqno(t *testing.T) {
 }
 
 func TestDBInitialState(t *testing.T) {
-	d := NewDB()
-	impl := dbImpl(t, d)
+	impl, d := openTestDB(t, Config{})
 	st := impl.state.Load()
-	if st == nil {
-		t.Fatal("initial state is nil")
+	if len(st.readonly) != 0 || len(st.sorted) != 0 {
+		t.Fatalf("initial readonly=%d sorted=%d, want 0", len(st.readonly), len(st.sorted))
 	}
-	if len(st.readonly) != 0 {
-		t.Fatalf("initial readonly len = %d, want 0", len(st.readonly))
+	if st.active == nil || st.active.seqno != impl.seqno {
+		t.Fatal("initial active skiplist missing or not sharing DB seqno")
 	}
-	if st.active == nil {
-		t.Fatal("initial active is nil")
-	}
-	active, ok := st.active.(*Skiplist)
-	if !ok {
-		t.Fatalf("initial active type = %T, want *Skiplist", st.active)
-	}
-	if active.seqno != impl.seqno {
-		t.Fatal("initial active does not share DB seqno")
+	if impl.maxActiveNodes != defaultMaxActiveNodes || impl.sortedListSize != defaultSortedListSize || impl.checkInterval != defaultCheckInterval {
+		t.Fatalf("default config not applied: max=%d sorted=%d interval=%v", impl.maxActiveNodes, impl.sortedListSize, impl.checkInterval)
 	}
 	if got := d.Scan(""); len(got) != 0 {
 		t.Fatalf("initial scan = %#v, want empty", got)
 	}
+	if err := d.Write([]KV{}); err != nil {
+		t.Fatalf("Write(empty): %v", err)
+	}
+	if got := impl.seqno.Load(); got != 0 {
+		t.Fatalf("seqno after empty write = %d, want 0", got)
+	}
 }
 
-func TestDBRotateIsolation(t *testing.T) {
-	d := NewDB()
-	impl := dbImpl(t, d)
+func TestDBAutoRotateIsolation(t *testing.T) {
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes: 3,
+		SortedListSize: 4,
+		CheckInterval:  time.Millisecond,
+	})
+	firstActive := impl.state.Load().active
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "v1"},
+		KV{Key: "b", Type: OpPut, Value: 1},
+		KV{Key: "c", Type: OpPut, Value: 2},
 	)
-	st0 := impl.state.Load()
-	firstReadonly := st0.active
-
-	d.Rotate()
-	st1 := impl.state.Load()
-	if len(st1.readonly) != 1 || st1.readonly[0] != firstReadonly {
-		t.Fatalf("after first rotate readonly = %#v, want [%p]", st1.readonly, firstReadonly)
+	st1 := waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return st.active != firstActive
+	})
+	if len(st1.readonly) != 1 || st1.readonly[0] != firstActive {
+		t.Fatalf("after first rotate readonly = %#v, want [%p]", st1.readonly, firstActive)
 	}
-	if st1.active == nil || st1.active == firstReadonly {
-		t.Fatal("rotate did not install a new active skiplist")
+	if len(st1.sorted) != 0 {
+		t.Fatalf("unexpected sorted lists after first rotate: %d", len(st1.sorted))
 	}
-	if got := st1.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+	if got := firstActive.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
+		"b": {{Index: 1, Type: OpPut, Value: 1}},
+		"c": {{Index: 1, Type: OpPut, Value: 2}},
 	}) {
-		t.Fatalf("old readonly scan = %#v", got)
+		t.Fatalf("first active snapshot = %#v", got)
 	}
 
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "v2"},
-		KV{Key: "b", Type: OpPut, Value: 2},
+		KV{Key: "d", Type: OpPut, Value: 3},
 	)
-	if got := st1.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+	if got := firstActive.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
+		"b": {{Index: 1, Type: OpPut, Value: 1}},
+		"c": {{Index: 1, Type: OpPut, Value: 2}},
 	}) {
 		t.Fatalf("old readonly changed after new write = %#v", got)
 	}
 	if got := st1.active.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Index: 2, Type: OpPut, Value: "v2"}},
-		"b": {{Index: 2, Type: OpPut, Value: 2}},
+		"d": {{Index: 2, Type: OpPut, Value: 3}},
 	}) {
 		t.Fatalf("new active scan = %#v", got)
 	}
+	if got := d.Scan("a"); !reflect.DeepEqual(got["a"], []Op{
+		{Index: 2, Type: OpPut, Value: "v2"},
+		{Index: 1, Type: OpPut, Value: "v1"},
+	}) {
+		t.Fatalf("merged scan a = %#v", got["a"])
+	}
+}
 
-	d.Rotate()
-	st2 := impl.state.Load()
-	if len(st2.readonly) != 2 {
-		t.Fatalf("after second rotate readonly len = %d, want 2", len(st2.readonly))
-	}
-	if st2.readonly[0] != firstReadonly || st2.readonly[1] != st1.active {
-		t.Fatal("readonly history not preserved in rotate order")
-	}
-	if st2.active == st1.active {
-		t.Fatal("second rotate reused active skiplist")
-	}
-
+func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes: 3,
+		SortedListSize: 2,
+		CheckInterval:  time.Millisecond,
+	})
+	active1 := impl.state.Load().active
 	mustWrite(t, d,
-		KV{Key: "a", Type: OpPut, Value: "v3"},
-		KV{Key: "c", Type: OpPut, Value: 3},
+		KV{Key: "k", Type: OpPut, Value: "v1"},
+		KV{Key: "b", Type: OpPut, Value: 1},
+		KV{Key: "c", Type: OpPut, Value: 2},
 	)
-	if got := st2.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
-	}) {
-		t.Fatalf("first readonly changed = %#v", got)
-	}
-	if got := st2.readonly[1].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Index: 2, Type: OpPut, Value: "v2"}},
-		"b": {{Index: 2, Type: OpPut, Value: 2}},
-	}) {
-		t.Fatalf("second readonly changed = %#v", got)
-	}
-	if got := st2.active.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Index: 3, Type: OpPut, Value: "v3"}},
-		"c": {{Index: 3, Type: OpPut, Value: 3}},
-	}) {
-		t.Fatalf("third active scan = %#v", got)
-	}
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return st.active != active1
+	})
+	active2 := impl.state.Load().active
+	mustWrite(t, d,
+		KV{Key: "k", Type: OpDelete},
+		KV{Key: "d", Type: OpPut, Value: 3},
+		KV{Key: "e", Type: OpPut, Value: 4},
+	)
+	waitForState(t, impl, "second rotate", func(st *dbState) bool {
+		return st.active != active2
+	})
+	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return len(st.sorted) > 0 && len(st.readonly) == 0
+	})
 
-	if got := impl.seqno.Load(); got != 3 {
-		t.Fatalf("seqno = %d, want 3", got)
+	if len(st.sorted) != 3 {
+		t.Fatalf("sorted list count = %d, want 3", len(st.sorted))
 	}
-	for _, list := range append([]ReadOnlySkiplist{st2.active}, st2.readonly...) {
-		sl, ok := list.(*Skiplist)
+	var sawDelete bool
+	for i, list := range st.sorted {
+		sl, ok := list.(*sortedList)
 		if !ok {
-			t.Fatalf("list type = %T, want *Skiplist", list)
+			t.Fatalf("sorted[%d] type = %T, want *sortedList", i, list)
 		}
-		if sl.seqno != impl.seqno {
-			t.Fatal("skiplist does not share DB seqno")
+		if len(sl.records) == 0 || len(sl.records) > 2 {
+			t.Fatalf("sorted[%d] size = %d, want 1..2", i, len(sl.records))
+		}
+		if i < len(st.sorted)-1 && len(sl.records) != 2 {
+			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(sl.records))
+		}
+		for j, r := range sl.records {
+			if r.key == "k" {
+				if r.typ != OpDelete || r.value != nil {
+					t.Fatalf("reclaimed k record = %#v", r)
+				}
+				sawDelete = true
+			}
+			if j > 0 {
+				prev := sl.records[j-1]
+				if prev.key > r.key || (prev.key == r.key && prev.index <= r.index) {
+					t.Fatalf("sorted[%d] not ordered: %#v then %#v", i, prev, r)
+				}
+			}
 		}
 	}
-
-	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {
-			{Index: 3, Type: OpPut, Value: "v3"},
-			{Index: 2, Type: OpPut, Value: "v2"},
-			{Index: 1, Type: OpPut, Value: "v1"},
-		},
-		"b": {{Index: 2, Type: OpPut, Value: 2}},
-		"c": {{Index: 3, Type: OpPut, Value: 3}},
+	if !sawDelete {
+		t.Fatal("compacted sorted lists missing k tombstone")
+	}
+	if got := d.Scan("k"); !reflect.DeepEqual(got, map[string][]Op{
+		"k": {{Index: 2, Type: OpDelete, Value: nil}},
 	}) {
-		t.Fatalf("merged scan = %#v", got)
+		t.Fatalf("scan k after compaction = %#v", got)
+	}
+	if got := d.Scan("k", WithSeqEnd(1)); len(got) != 0 {
+		t.Fatalf("reclaimed old k still visible: %#v", got)
+	}
+	full := d.Scan("")
+	for _, key := range []string{"b", "c", "d", "e"} {
+		if ops := full[key]; len(ops) != 1 || ops[0].Type != OpPut {
+			t.Fatalf("%s ops after compaction = %#v", key, ops)
+		}
 	}
 }
 
 func TestDBMergeAndSeqFilter(t *testing.T) {
-	d := NewDB()
-	impl := dbImpl(t, d)
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes: 2,
+		SortedListSize: 2,
+		CheckInterval:  time.Millisecond,
+	})
+	active1 := impl.state.Load().active
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "a1"},
-		KV{Key: "a", Type: OpPut, Value: "a2"},
 		KV{Key: "b", Type: OpPut, Value: "b1"},
 	)
-	d.Rotate()
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return st.active != active1
+	})
+	active2 := impl.state.Load().active
 	mustWrite(t, d,
-		KV{Key: "a", Type: OpDelete},
+		KV{Key: "a", Type: OpPut, Value: "a2"},
 		KV{Key: "c", Type: OpPut, Value: "c1"},
 	)
-	d.Rotate()
+	waitForState(t, impl, "second rotate", func(st *dbState) bool {
+		return st.active != active2
+	})
+	waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return len(st.sorted) > 0 && len(st.readonly) == 0
+	})
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "a3"},
 		KV{Key: "d", Type: OpPut, Value: "d1"},
@@ -770,15 +829,15 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 		t.Fatalf("seqno = %d, want 3", got)
 	}
 	if got := d.Scan("", WithSeqEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Index: 1, Type: OpPut, Value: "a2"}},
+		"a": {{Index: 1, Type: OpPut, Value: "a1"}},
 		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
 	}) {
 		t.Fatalf("seq<=1 scan = %#v", got)
 	}
 	if got := d.Scan("", WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
-			{Index: 2, Type: OpDelete, Value: nil},
-			{Index: 1, Type: OpPut, Value: "a2"},
+			{Index: 2, Type: OpPut, Value: "a2"},
+			{Index: 1, Type: OpPut, Value: "a1"},
 		},
 		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
 		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
@@ -788,8 +847,8 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	wantAll := map[string][]Op{
 		"a": {
 			{Index: 3, Type: OpPut, Value: "a3"},
-			{Index: 2, Type: OpDelete, Value: nil},
-			{Index: 1, Type: OpPut, Value: "a2"},
+			{Index: 2, Type: OpPut, Value: "a2"},
+			{Index: 1, Type: OpPut, Value: "a1"},
 		},
 		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
 		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
@@ -808,7 +867,7 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	if got := d.Scan("", WithSeqBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {
 			{Index: 3, Type: OpPut, Value: "a3"},
-			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 2, Type: OpPut, Value: "a2"},
 		},
 		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
 		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
@@ -816,7 +875,7 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 		t.Fatalf("seq>=2 scan = %#v", got)
 	}
 	if got := d.Scan("", WithSeqBegin(2), WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Index: 2, Type: OpDelete, Value: nil}},
+		"a": {{Index: 2, Type: OpPut, Value: "a2"}},
 		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
 	}) {
 		t.Fatalf("2<=seq<=2 scan = %#v", got)
@@ -859,88 +918,38 @@ func TestDBMergeAndSeqFilter(t *testing.T) {
 	}
 }
 
-func TestDBRotateCASKeepsReadonly(t *testing.T) {
-	d := NewDB()
-	impl := dbImpl(t, d)
-	mustWrite(t, d, KV{Key: "seed", Type: OpPut, Value: "v"})
-	initialActive := impl.state.Load().active
-
-	const (
-		workers = 8
-		rounds  = 25
-	)
-	start := make(chan struct{})
-	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			for r := 0; r < rounds; r++ {
-				d.Rotate()
-			}
-		}()
+func TestDBClose(t *testing.T) {
+	d := NewDB(Config{})
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
 	}
-	close(start)
-	wg.Wait()
-
-	st := impl.state.Load()
-	want := workers * rounds
-	if len(st.readonly) != want {
-		t.Fatalf("readonly len = %d, want %d", len(st.readonly), want)
+	if err := d.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
 	}
-	if st.readonly[0] != initialActive {
-		t.Fatal("initial active missing from start of readonly list")
-	}
-	seen := make(map[ReadOnlySkiplist]struct{}, want+1)
-	for _, ro := range st.readonly {
-		if _, dup := seen[ro]; dup {
-			t.Fatalf("duplicate readonly skiplist %p", ro)
-		}
-		seen[ro] = struct{}{}
-		sl, ok := ro.(*Skiplist)
-		if !ok {
-			t.Fatalf("readonly type = %T, want *Skiplist", ro)
-		}
-		if sl.seqno != impl.seqno {
-			t.Fatal("readonly skiplist does not share DB seqno")
-		}
-	}
-	if _, dup := seen[st.active]; dup {
-		t.Fatal("active skiplist also present in readonly list")
-	}
-	active, ok := st.active.(*Skiplist)
-	if !ok {
-		t.Fatalf("active type = %T, want *Skiplist", st.active)
-	}
-	if active.seqno != impl.seqno {
-		t.Fatal("active skiplist does not share DB seqno")
-	}
-	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"seed": {{Index: 1, Type: OpPut, Value: "v"}},
-	}) {
-		t.Fatalf("scan after rotations = %#v", got)
+	if err := d.Write([]KV{{Key: "a", Type: OpPut, Value: 1}}); err != errClosed {
+		t.Fatalf("Write after Close error = %v, want %v", err, errClosed)
 	}
 }
 
-func TestDBConcurrentWriteScanRotate(t *testing.T) {
+func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 	const iterations = 2
 	for iter := 0; iter < iterations; iter++ {
 		t.Run(fmt.Sprintf("iter-%d", iter), func(t *testing.T) {
-			d := NewDB()
-			impl := dbImpl(t, d)
+			impl, d := openTestDB(t, Config{
+				MaxActiveNodes: 16,
+				SortedListSize: 8,
+				CheckInterval:  time.Millisecond,
+			})
 			const (
 				writers   = 4
 				readers   = 3
-				rotators  = 2
 				ownKeys   = 8
 				rounds    = 6
-				rotRounds = 10
 				shared    = 4
 				scanLoops = 80
 			)
 			var wg sync.WaitGroup
-			errc := make(chan error, writers+readers+rotators)
+			errc := make(chan error, writers+readers)
 
 			for w := 0; w < writers; w++ {
 				wg.Add(1)
@@ -950,33 +959,19 @@ func TestDBConcurrentWriteScanRotate(t *testing.T) {
 						var batch []KV
 						for j := 0; j < ownKeys; j++ {
 							key := fmt.Sprintf("own-%02d-%02d", w, j)
-							batch = append(batch, KV{Key: key, Type: OpDelete})
 							batch = append(batch, KV{Key: key, Type: OpPut, Value: r*1000 + j})
 						}
 						for s := 0; s < shared; s++ {
 							key := fmt.Sprintf("shared-%02d", s)
-							if (w+r+s)%2 == 0 {
-								batch = append(batch, KV{Key: key, Type: OpPut, Value: w*100 + r})
-							} else {
-								batch = append(batch, KV{Key: key, Type: OpDelete})
-							}
+							batch = append(batch, KV{Key: key, Type: OpPut, Value: w*100 + r})
 						}
 						if err := d.Write(batch); err != nil {
 							errc <- fmt.Errorf("writer %d: %w", w, err)
 							return
 						}
+						time.Sleep(time.Millisecond)
 					}
 				}(w)
-			}
-
-			for rt := 0; rt < rotators; rt++ {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					for r := 0; r < rotRounds; r++ {
-						d.Rotate()
-					}
-				}()
 			}
 
 			for rd := 0; rd < readers; rd++ {
@@ -1007,12 +1002,8 @@ func TestDBConcurrentWriteScanRotate(t *testing.T) {
 								return
 							}
 							for j, op := range ops {
-								if op.Type != OpPut && op.Type != OpDelete {
+								if op.Type != OpPut {
 									errc <- fmt.Errorf("reader %d: key %q invalid type %v", rd, k, op.Type)
-									return
-								}
-								if op.Type == OpDelete && op.Value != nil {
-									errc <- fmt.Errorf("reader %d: key %q delete op has value %#v", rd, k, op.Value)
 									return
 								}
 								if op.Index == 0 {
@@ -1039,13 +1030,31 @@ func TestDBConcurrentWriteScanRotate(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			waitForState(t, impl, "maintenance", func(st *dbState) bool {
+				return len(st.sorted) > 0 && len(st.readonly) <= 1
+			})
 			if got := impl.seqno.Load(); got != writers*rounds {
 				t.Fatalf("seqno = %d, want %d", got, writers*rounds)
 			}
 			st := impl.state.Load()
-			if len(st.readonly) != rotators*rotRounds {
-				t.Fatalf("readonly len = %d, want %d", len(st.readonly), rotators*rotRounds)
+			if st.active.seqno != impl.seqno {
+				t.Fatal("active skiplist does not share DB seqno")
 			}
+			for _, sl := range st.readonly {
+				if sl.seqno != impl.seqno {
+					t.Fatal("readonly skiplist does not share DB seqno")
+				}
+			}
+			for _, list := range st.sorted {
+				sl, ok := list.(*sortedList)
+				if !ok {
+					t.Fatalf("sorted list type = %T, want *sortedList", list)
+				}
+				if len(sl.records) == 0 || len(sl.records) > impl.sortedListSize {
+					t.Fatalf("sorted list size = %d, want 1..%d", len(sl.records), impl.sortedListSize)
+				}
+			}
+
 			full := d.Scan("")
 			for w := 0; w < writers; w++ {
 				batchIndexes := make(map[int]uint64)
@@ -1091,15 +1100,6 @@ func TestDBConcurrentWriteScanRotate(t *testing.T) {
 					if ops[i-1].Index <= ops[i].Index {
 						t.Fatalf("%s indexes not descending at %d", key, i)
 					}
-				}
-			}
-			for _, list := range append([]ReadOnlySkiplist{st.active}, st.readonly...) {
-				sl, ok := list.(*Skiplist)
-				if !ok {
-					t.Fatalf("list type = %T, want *Skiplist", list)
-				}
-				if sl.seqno != impl.seqno {
-					t.Fatal("skiplist does not share DB seqno")
 				}
 			}
 		})
