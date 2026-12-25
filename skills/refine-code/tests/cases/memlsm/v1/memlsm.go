@@ -61,6 +61,7 @@ func (m *Skiplist) Write(kvs []KV) error {
 	for i, kv := range kvs {
 		last[kv.Key] = i
 	}
+	// Increment the sequence number.
 	seqno := m.seqno.Add(1)
 	for i, kv := range kvs {
 		if last[kv.Key] != i {
@@ -119,9 +120,7 @@ func WithSeqEnd(end int64) ScanOption {
 func (m *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
 	cfg := scanOptions{seqEnd: -1}
 	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
+		opt(&cfg)
 	}
 	res := make(map[string][]Op)
 	if cfg.hasEnd && key >= cfg.end {

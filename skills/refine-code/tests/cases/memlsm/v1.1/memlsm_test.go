@@ -1,0 +1,1069 @@
+package v1
+
+import (
+	"fmt"
+	"reflect"
+	"sync"
+	"sync/atomic"
+	"testing"
+)
+
+func mustWrite(t *testing.T, m interface{ Write([]KV) error }, kvs ...KV) {
+	t.Helper()
+	if err := m.Write(kvs); err != nil {
+		t.Fatalf("Write(%v): %v", kvs, err)
+	}
+}
+
+func listNodes(m *Skiplist) []*node {
+	var nodes []*node
+	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
+		nodes = append(nodes, n)
+	}
+	return nodes
+}
+
+func TestWriteBatch(t *testing.T) {
+	m := NewSkiplist()
+	if err := m.Write(nil); err != nil {
+		t.Fatalf("Write(nil): %v", err)
+	}
+	if err := m.Write([]KV{}); err != nil {
+		t.Fatalf("Write(empty): %v", err)
+	}
+	if got := m.seqno.Load(); got != 0 {
+		t.Fatalf("seqno after empty writes = %d, want 0", got)
+	}
+
+	batch := []KV{
+		{Key: "b", Type: OpPut, Value: 2},
+		{Key: "a", Type: OpPut, Value: 1},
+		{Key: "b", Type: OpDelete},
+		{Key: "c", Type: OpPut, Value: "three"},
+	}
+	mustWrite(t, m, batch...)
+	if got := m.seqno.Load(); got != 1 {
+		t.Fatalf("seqno = %d, want 1", got)
+	}
+
+	got := m.Scan("")
+	want := map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: 1}},
+		"b": {{Index: 1, Type: OpDelete, Value: nil}},
+		"c": {{Index: 1, Type: OpPut, Value: "three"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("scan = %#v, want %#v", got, want)
+	}
+
+	mustWrite(t, m,
+		KV{Key: "a", Type: OpPut, Value: 10},
+		KV{Key: "a", Type: OpDelete},
+		KV{Key: "d", Type: OpPut, Value: 1},
+		KV{Key: "d", Type: OpPut, Value: 2},
+		KV{Key: "e", Type: OpDelete},
+		KV{Key: "e", Type: OpPut, Value: 5},
+	)
+	if got := m.seqno.Load(); got != 2 {
+		t.Fatalf("seqno = %d, want 2", got)
+	}
+	got = m.Scan("")
+	want = map[string][]Op{
+		"a": {
+			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 1, Type: OpPut, Value: 1},
+		},
+		"b": {{Index: 1, Type: OpDelete, Value: nil}},
+		"c": {{Index: 1, Type: OpPut, Value: "three"}},
+		"d": {{Index: 2, Type: OpPut, Value: 2}},
+		"e": {{Index: 2, Type: OpPut, Value: 5}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("scan = %#v, want %#v", got, want)
+	}
+}
+
+func TestMultiVersionAndTombstones(t *testing.T) {
+	m := NewSkiplist()
+	mustWrite(t, m,
+		KV{Key: "k", Type: OpPut, Value: "v1"},
+		KV{Key: "other", Type: OpPut, Value: "x"},
+	)
+	mustWrite(t, m,
+		KV{Key: "k", Type: OpPut, Value: "v2"},
+		KV{Key: "k", Type: OpDelete},
+		KV{Key: "k", Type: OpPut, Value: "v3"},
+	)
+	mustWrite(t, m, KV{Key: "k", Type: OpDelete})
+
+	if got := m.seqno.Load(); got != 3 {
+		t.Fatalf("seqno = %d, want 3", got)
+	}
+	ops := m.Scan("k", WithEnd("l"))["k"]
+	want := []Op{
+		{Index: 3, Type: OpDelete, Value: nil},
+		{Index: 2, Type: OpPut, Value: "v3"},
+		{Index: 1, Type: OpPut, Value: "v1"},
+	}
+	if !reflect.DeepEqual(ops, want) {
+		t.Fatalf("ops = %#v, want %#v", ops, want)
+	}
+	for i := 1; i < len(ops); i++ {
+		if ops[i-1].Index <= ops[i].Index {
+			t.Fatalf("ops not strictly descending: %d before %d", ops[i-1].Index, ops[i].Index)
+		}
+	}
+	for _, op := range ops {
+		if op.Type == OpDelete && op.Value != nil {
+			t.Fatalf("delete op value = %#v, want nil", op.Value)
+		}
+	}
+}
+
+func TestScanRangeBoundaries(t *testing.T) {
+	m := NewSkiplist()
+	mustWrite(t, m,
+		KV{Key: "", Type: OpPut, Value: "empty"},
+		KV{Key: "a", Type: OpPut, Value: 1},
+		KV{Key: "b", Type: OpPut, Value: 2},
+		KV{Key: "ba", Type: OpPut, Value: 3},
+		KV{Key: "c", Type: OpPut, Value: 4},
+		KV{Key: "z", Type: OpPut, Value: 5},
+	)
+
+	tests := []struct {
+		name       string
+		start, end string
+		wantKeys   []string
+	}{
+		{name: "full", start: "", end: "\xff", wantKeys: []string{"", "a", "b", "ba", "c", "z"}},
+		{name: "inclusive start exclusive end", start: "b", end: "c", wantKeys: []string{"b", "ba"}},
+		{name: "exact single key", start: "a", end: "b", wantKeys: []string{"a"}},
+		{name: "empty key at start", start: "", end: "a", wantKeys: []string{""}},
+		{name: "missing start", start: "aa", end: "c", wantKeys: []string{"b", "ba"}},
+		{name: "end excludes", start: "c", end: "c", wantKeys: nil},
+		{name: "inverted range", start: "z", end: "a", wantKeys: nil},
+		{name: "no keys", start: "d", end: "y", wantKeys: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := m.Scan(tc.start, WithEnd(tc.end))
+			if len(got) == 0 && len(tc.wantKeys) == 0 {
+				return
+			}
+			var keys []string
+			for _, k := range tc.wantKeys {
+				if _, ok := got[k]; ok {
+					keys = append(keys, k)
+				}
+			}
+			if !reflect.DeepEqual(keys, tc.wantKeys) || len(got) != len(tc.wantKeys) {
+				t.Fatalf("Scan(%q,%q) keys = %v (len map %d), want %v", tc.start, tc.end, keys, len(got), tc.wantKeys)
+			}
+			for k := range got {
+				if k < tc.start || k >= tc.end {
+					t.Fatalf("Scan(%q,%q) returned out-of-range key %q", tc.start, tc.end, k)
+				}
+			}
+		})
+	}
+
+	unbounded := m.Scan("b")
+	wantUnbounded := []string{"b", "ba", "c", "z"}
+	if len(unbounded) != len(wantUnbounded) {
+		t.Fatalf("Scan(\"b\") keys = %d, want %d", len(unbounded), len(wantUnbounded))
+	}
+	for _, k := range wantUnbounded {
+		if _, ok := unbounded[k]; !ok {
+			t.Fatalf("Scan(\"b\") missing key %q", k)
+		}
+	}
+}
+
+func TestScanSeqFilter(t *testing.T) {
+	m := NewSkiplist()
+	if got := m.Scan(""); len(got) != 0 {
+		t.Fatalf("empty map scan = %v", got)
+	}
+
+	mustWrite(t, m,
+		KV{Key: "a", Type: OpPut, Value: "a1"},
+		KV{Key: "a", Type: OpPut, Value: "a2"},
+		KV{Key: "b", Type: OpPut, Value: "b1"},
+	)
+	mustWrite(t, m,
+		KV{Key: "a", Type: OpDelete},
+		KV{Key: "c", Type: OpPut, Value: "c1"},
+	)
+	mustWrite(t, m,
+		KV{Key: "a", Type: OpPut, Value: "a3"},
+		KV{Key: "d", Type: OpPut, Value: "d1"},
+	)
+
+	if got := m.Scan("", WithSeqEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: "a2"}},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+	}) {
+		t.Fatalf("seq<=1 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 1, Type: OpPut, Value: "a2"},
+		},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+	}) {
+		t.Fatalf("seq<=2 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqEnd(3)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 3, Type: OpPut, Value: "a3"},
+			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 1, Type: OpPut, Value: "a2"},
+		},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
+	}) {
+		t.Fatalf("seq<=3 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 3, Type: OpPut, Value: "a3"},
+			{Index: 2, Type: OpDelete, Value: nil},
+		},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
+	}) {
+		t.Fatalf("seq>=2 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqBegin(2), WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 2, Type: OpDelete, Value: nil}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+	}) {
+		t.Fatalf("2<=seq<=2 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqBegin(3), WithSeqEnd(-1)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 3, Type: OpPut, Value: "a3"}},
+		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
+	}) {
+		t.Fatalf("seq>=3 unbounded end scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqBegin(4), WithSeqEnd(-1)); len(got) != 0 {
+		t.Fatalf("seq>=4 unbounded end scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqEnd(0)); len(got) != 0 {
+		t.Fatalf("seq<=0 scan = %#v", got)
+	}
+	if got := m.Scan("", WithSeqBegin(3), WithSeqEnd(2)); len(got) != 0 {
+		t.Fatalf("inverted seq range scan = %#v", got)
+	}
+
+	got := m.Scan("")
+	if len(got) != 4 || len(got["a"]) != 3 || len(got["b"]) != 1 || len(got["c"]) != 1 || len(got["d"]) != 1 {
+		t.Fatalf("default scan = %#v", got)
+	}
+	if other := m.Scan("", WithSeqEnd(-1)); !reflect.DeepEqual(other, got) {
+		t.Fatalf("seq end -1 scan = %#v, want %#v", other, got)
+	}
+
+	mustWrite(t, m, KV{Key: "a", Type: OpPut, Value: "a4"}, KV{Key: "d", Type: OpPut, Value: "d2"})
+	snapshot := m.Scan("", WithSeqEnd(3))
+	if _, ok := snapshot["d"]; !ok || len(snapshot["d"]) != 1 || snapshot["d"][0].Value != "d1" {
+		t.Fatalf("snapshot d ops = %#v", snapshot["d"])
+	}
+	if len(snapshot["a"]) != 3 {
+		t.Fatalf("snapshot a ops = %#v", snapshot["a"])
+	}
+	full := m.Scan("")
+	if len(full["a"]) != 4 || full["a"][0].Value != "a4" || len(full["d"]) != 2 || full["d"][0].Value != "d2" {
+		t.Fatalf("full scan after new writes = %#v", full)
+	}
+}
+
+func TestInterfaceValueTypes(t *testing.T) {
+	type payload struct {
+		Name string
+		N    int
+	}
+	m := NewSkiplist()
+	values := map[string]interface{}{
+		"str":    "hello",
+		"int":    42,
+		"int64":  int64(1 << 40),
+		"float":  3.14,
+		"bool":   true,
+		"nil":    nil,
+		"bytes":  []byte{1, 2, 3},
+		"slice":  []int{4, 5},
+		"map":    map[string]int{"x": 1},
+		"struct": payload{Name: "p", N: 7},
+	}
+	keys := []string{"str", "int", "int64", "float", "bool", "nil", "bytes", "slice", "map", "struct"}
+	var batch []KV
+	for _, k := range keys {
+		batch = append(batch, KV{Key: k, Type: OpPut, Value: values[k]})
+	}
+	mustWrite(t, m, batch...)
+
+	got := m.Scan("")
+	for _, k := range keys {
+		if len(got[k]) != 1 {
+			t.Fatalf("key %q ops = %#v", k, got[k])
+		}
+		op := got[k][0]
+		if op.Type != OpPut {
+			t.Fatalf("key %q type = %v, want put", k, op.Type)
+		}
+		if op.Index != 1 {
+			t.Fatalf("key %q index = %d, want 1", k, op.Index)
+		}
+		if !reflect.DeepEqual(op.Value, values[k]) {
+			t.Fatalf("key %q value = %#v, want %#v", k, op.Value, values[k])
+		}
+	}
+}
+
+func TestNodeOrdering(t *testing.T) {
+	m := NewSkiplist()
+	mustWrite(t, m,
+		KV{Key: "m", Type: OpPut, Value: 1},
+		KV{Key: "c", Type: OpPut, Value: 2},
+		KV{Key: "z", Type: OpPut, Value: 3},
+		KV{Key: "a", Type: OpPut, Value: 4},
+		KV{Key: "q", Type: OpPut, Value: 5},
+		KV{Key: "c", Type: OpPut, Value: 6},
+	)
+	mustWrite(t, m,
+		KV{Key: "a", Type: OpPut, Value: 7},
+		KV{Key: "m", Type: OpPut, Value: 8},
+		KV{Key: "z", Type: OpDelete},
+	)
+
+	nodes := listNodes(m)
+	if len(nodes) != 8 {
+		t.Fatalf("node count = %d, want 8", len(nodes))
+	}
+	for i := 1; i < len(nodes); i++ {
+		prev, cur := nodes[i-1], nodes[i]
+		if prev.key > cur.key {
+			t.Fatalf("keys not ascending: %q before %q", prev.key, cur.key)
+		}
+		if prev.key == cur.key && prev.index <= cur.index {
+			t.Fatalf("same-key indexes not descending: %d before %d for %q", prev.index, cur.index, prev.key)
+		}
+	}
+	for _, n := range nodes {
+		if n.typ == OpDelete && n.value != nil {
+			t.Fatalf("delete node %q index %d has value %#v", n.key, n.index, n.value)
+		}
+	}
+	cOps := m.Scan("c", WithEnd("d"))["c"]
+	if len(cOps) != 1 || cOps[0].Value != 6 || cOps[0].Index != 1 {
+		t.Fatalf("c ops = %#v, want last-wins value 6 at index 1", cOps)
+	}
+}
+
+func TestHeightForVariesWithinBatch(t *testing.T) {
+	const seqno = 7
+	if got := heightFor(seqno, "key"); got != heightFor(seqno, "key") {
+		t.Fatalf("heightFor not deterministic: %d", got)
+	}
+	counts := make(map[int]int)
+	for i := 0; i < 1000; i++ {
+		h := heightFor(seqno, fmt.Sprintf("key-%04d", i))
+		if h < 1 || h > maxHeight {
+			t.Fatalf("heightFor out of range: %d", h)
+		}
+		counts[h]++
+	}
+	if len(counts) < 2 {
+		t.Fatalf("heightFor produced single height within batch: %v", counts)
+	}
+	if counts[1] == 0 {
+		t.Fatalf("heightFor produced no height 1: %v", counts)
+	}
+}
+
+func TestConcurrentWriteScan(t *testing.T) {
+	const iterations = 3
+	for iter := 0; iter < iterations; iter++ {
+		t.Run(fmt.Sprintf("iter-%d", iter), func(t *testing.T) {
+			m := NewSkiplist()
+			const (
+				writers   = 8
+				readers   = 4
+				ownKeys   = 20
+				rounds    = 6
+				shared    = 5
+				scanLoops = 120
+			)
+			var wg sync.WaitGroup
+			errc := make(chan error, writers+readers)
+
+			for w := 0; w < writers; w++ {
+				wg.Add(1)
+				go func(w int) {
+					defer wg.Done()
+					for r := 0; r < rounds; r++ {
+						var batch []KV
+						for j := 0; j < ownKeys; j++ {
+							key := fmt.Sprintf("own-%02d-%02d", w, j)
+							val := fmt.Sprintf("w%d-r%d-k%d", w, r, j)
+							batch = append(batch, KV{Key: key, Type: OpPut, Value: val})
+							if (r+j)%3 == 0 {
+								batch = append(batch, KV{Key: key, Type: OpDelete})
+							}
+							batch = append(batch, KV{Key: key, Type: OpPut, Value: r*1000 + j})
+						}
+						for s := 0; s < shared; s++ {
+							key := fmt.Sprintf("shared-%02d", s)
+							if (w+r+s)%2 == 0 {
+								batch = append(batch, KV{Key: key, Type: OpPut, Value: w*100 + r})
+							} else {
+								batch = append(batch, KV{Key: key, Type: OpDelete})
+							}
+						}
+						if err := m.Write(batch); err != nil {
+							errc <- fmt.Errorf("writer %d: %w", w, err)
+							return
+						}
+					}
+				}(w)
+			}
+
+			for rd := 0; rd < readers; rd++ {
+				wg.Add(1)
+				go func(rd int) {
+					defer wg.Done()
+					for i := 0; i < scanLoops; i++ {
+						start := fmt.Sprintf("own-%02d", rd%writers)
+						end := fmt.Sprintf("own-%02d\xff", (rd+2)%writers)
+						if start >= end {
+							start, end = "", "\xff"
+						}
+						var res map[string][]Op
+						cutoff := uint64(i + 1)
+						if i%3 == 0 {
+							res = m.Scan(start, WithEnd(end), WithSeqEnd(int64(cutoff)))
+						} else {
+							res = m.Scan(start, WithEnd(end))
+						}
+						for k, ops := range res {
+							if k < start || k >= end {
+								errc <- fmt.Errorf("reader %d: key %q out of [%q,%q)", rd, k, start, end)
+								return
+							}
+							if len(ops) == 0 {
+								errc <- fmt.Errorf("reader %d: key %q has empty oplist", rd, k)
+								return
+							}
+							for j, op := range ops {
+								if op.Type != OpPut && op.Type != OpDelete {
+									errc <- fmt.Errorf("reader %d: key %q invalid type %v", rd, k, op.Type)
+									return
+								}
+								if op.Type == OpDelete && op.Value != nil {
+									errc <- fmt.Errorf("reader %d: key %q delete op has value %#v", rd, k, op.Value)
+									return
+								}
+								if j > 0 && ops[j-1].Index <= op.Index {
+									errc <- fmt.Errorf("reader %d: key %q indexes not descending: %d then %d", rd, k, ops[j-1].Index, op.Index)
+									return
+								}
+								if i%3 == 0 && op.Index > cutoff {
+									errc <- fmt.Errorf("reader %d: op index %d exceeds seq %d", rd, op.Index, cutoff)
+									return
+								}
+							}
+						}
+					}
+				}(rd)
+			}
+
+			wg.Wait()
+			close(errc)
+			for err := range errc {
+				t.Fatal(err)
+			}
+
+			if got := m.seqno.Load(); got != writers*rounds {
+				t.Fatalf("seqno = %d, want %d", got, writers*rounds)
+			}
+			full := m.Scan("")
+			for w := 0; w < writers; w++ {
+				batchIndexes := make(map[int]uint64)
+				for j := 0; j < ownKeys; j++ {
+					key := fmt.Sprintf("own-%02d-%02d", w, j)
+					ops := full[key]
+					if len(ops) != rounds {
+						t.Fatalf("%s ops = %d, want %d", key, len(ops), rounds)
+					}
+					last := ops[0]
+					if last.Type != OpPut || last.Value != (rounds-1)*1000+j {
+						t.Fatalf("%s newest op = %#v", key, last)
+					}
+					for i := 1; i < len(ops); i++ {
+						if ops[i-1].Index <= ops[i].Index {
+							t.Fatalf("%s indexes not descending at %d", key, i)
+						}
+					}
+					for _, op := range ops {
+						round := op.Value.(int) / 1000
+						if prev, ok := batchIndexes[round]; ok {
+							if prev != op.Index {
+								t.Fatalf("writer %d round %d indexes differ: %d vs %d", w, round, prev, op.Index)
+							}
+						} else {
+							batchIndexes[round] = op.Index
+						}
+					}
+				}
+				for r := 1; r < rounds; r++ {
+					if batchIndexes[r-1] >= batchIndexes[r] {
+						t.Fatalf("writer %d batch indexes not increasing: %d then %d", w, batchIndexes[r-1], batchIndexes[r])
+					}
+				}
+			}
+			seenShared := 0
+			for s := 0; s < shared; s++ {
+				key := fmt.Sprintf("shared-%02d", s)
+				ops, ok := full[key]
+				if !ok {
+					continue
+				}
+				seenShared++
+				if len(ops) != writers*rounds {
+					t.Fatalf("%s ops = %d, want %d", key, len(ops), writers*rounds)
+				}
+				for i := 1; i < len(ops); i++ {
+					if ops[i-1].Index <= ops[i].Index {
+						t.Fatalf("%s indexes not descending at %d", key, i)
+					}
+				}
+			}
+			if seenShared != shared {
+				t.Fatalf("shared keys seen = %d, want %d", seenShared, shared)
+			}
+		})
+	}
+}
+
+func dbImpl(t *testing.T, d DB) *db {
+	t.Helper()
+	impl, ok := d.(*db)
+	if !ok {
+		t.Fatalf("NewDB returned %T, want *db", d)
+	}
+	return impl
+}
+
+func TestSkiplistSharedSeqno(t *testing.T) {
+	seq := new(atomic.Uint64)
+	a := newSkiplistWithSeqno(seq)
+	b := newSkiplistWithSeqno(seq)
+	mustWrite(t, a, KV{Key: "a", Type: OpPut, Value: 1})
+	mustWrite(t, b, KV{Key: "b", Type: OpPut, Value: 2})
+	mustWrite(t, a, KV{Key: "c", Type: OpPut, Value: 3})
+	if got := seq.Load(); got != 3 {
+		t.Fatalf("shared seqno = %d, want 3", got)
+	}
+	if ops := a.Scan("a")["a"]; len(ops) != 1 || ops[0].Index != 1 {
+		t.Fatalf("a ops = %#v, want index 1", ops)
+	}
+	if ops := b.Scan("b")["b"]; len(ops) != 1 || ops[0].Index != 2 {
+		t.Fatalf("b ops = %#v, want index 2", ops)
+	}
+	if ops := a.Scan("c")["c"]; len(ops) != 1 || ops[0].Index != 3 {
+		t.Fatalf("c ops = %#v, want index 3", ops)
+	}
+}
+
+func TestDBInitialState(t *testing.T) {
+	d := NewDB()
+	impl := dbImpl(t, d)
+	st := impl.state.Load()
+	if st == nil {
+		t.Fatal("initial state is nil")
+	}
+	if len(st.readonly) != 0 {
+		t.Fatalf("initial readonly len = %d, want 0", len(st.readonly))
+	}
+	if st.active == nil {
+		t.Fatal("initial active is nil")
+	}
+	active, ok := st.active.(*Skiplist)
+	if !ok {
+		t.Fatalf("initial active type = %T, want *Skiplist", st.active)
+	}
+	if active.seqno != impl.seqno {
+		t.Fatal("initial active does not share DB seqno")
+	}
+	if got := d.Scan(""); len(got) != 0 {
+		t.Fatalf("initial scan = %#v, want empty", got)
+	}
+}
+
+func TestDBRotateIsolation(t *testing.T) {
+	d := NewDB()
+	impl := dbImpl(t, d)
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "v1"},
+	)
+	st0 := impl.state.Load()
+	firstReadonly := st0.active
+
+	d.Rotate()
+	st1 := impl.state.Load()
+	if len(st1.readonly) != 1 || st1.readonly[0] != firstReadonly {
+		t.Fatalf("after first rotate readonly = %#v, want [%p]", st1.readonly, firstReadonly)
+	}
+	if st1.active == nil || st1.active == firstReadonly {
+		t.Fatal("rotate did not install a new active skiplist")
+	}
+	if got := st1.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
+	}) {
+		t.Fatalf("old readonly scan = %#v", got)
+	}
+
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "v2"},
+		KV{Key: "b", Type: OpPut, Value: 2},
+	)
+	if got := st1.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
+	}) {
+		t.Fatalf("old readonly changed after new write = %#v", got)
+	}
+	if got := st1.active.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 2, Type: OpPut, Value: "v2"}},
+		"b": {{Index: 2, Type: OpPut, Value: 2}},
+	}) {
+		t.Fatalf("new active scan = %#v", got)
+	}
+
+	d.Rotate()
+	st2 := impl.state.Load()
+	if len(st2.readonly) != 2 {
+		t.Fatalf("after second rotate readonly len = %d, want 2", len(st2.readonly))
+	}
+	if st2.readonly[0] != firstReadonly || st2.readonly[1] != st1.active {
+		t.Fatal("readonly history not preserved in rotate order")
+	}
+	if st2.active == st1.active {
+		t.Fatal("second rotate reused active skiplist")
+	}
+
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "v3"},
+		KV{Key: "c", Type: OpPut, Value: 3},
+	)
+	if got := st2.readonly[0].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: "v1"}},
+	}) {
+		t.Fatalf("first readonly changed = %#v", got)
+	}
+	if got := st2.readonly[1].Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 2, Type: OpPut, Value: "v2"}},
+		"b": {{Index: 2, Type: OpPut, Value: 2}},
+	}) {
+		t.Fatalf("second readonly changed = %#v", got)
+	}
+	if got := st2.active.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 3, Type: OpPut, Value: "v3"}},
+		"c": {{Index: 3, Type: OpPut, Value: 3}},
+	}) {
+		t.Fatalf("third active scan = %#v", got)
+	}
+
+	if got := impl.seqno.Load(); got != 3 {
+		t.Fatalf("seqno = %d, want 3", got)
+	}
+	for _, list := range append([]ReadOnlySkiplist{st2.active}, st2.readonly...) {
+		sl, ok := list.(*Skiplist)
+		if !ok {
+			t.Fatalf("list type = %T, want *Skiplist", list)
+		}
+		if sl.seqno != impl.seqno {
+			t.Fatal("skiplist does not share DB seqno")
+		}
+	}
+
+	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 3, Type: OpPut, Value: "v3"},
+			{Index: 2, Type: OpPut, Value: "v2"},
+			{Index: 1, Type: OpPut, Value: "v1"},
+		},
+		"b": {{Index: 2, Type: OpPut, Value: 2}},
+		"c": {{Index: 3, Type: OpPut, Value: 3}},
+	}) {
+		t.Fatalf("merged scan = %#v", got)
+	}
+}
+
+func TestDBMergeAndSeqFilter(t *testing.T) {
+	d := NewDB()
+	impl := dbImpl(t, d)
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "a1"},
+		KV{Key: "a", Type: OpPut, Value: "a2"},
+		KV{Key: "b", Type: OpPut, Value: "b1"},
+	)
+	d.Rotate()
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpDelete},
+		KV{Key: "c", Type: OpPut, Value: "c1"},
+	)
+	d.Rotate()
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "a3"},
+		KV{Key: "d", Type: OpPut, Value: "d1"},
+	)
+
+	if got := impl.seqno.Load(); got != 3 {
+		t.Fatalf("seqno = %d, want 3", got)
+	}
+	if got := d.Scan("", WithSeqEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 1, Type: OpPut, Value: "a2"}},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+	}) {
+		t.Fatalf("seq<=1 scan = %#v", got)
+	}
+	if got := d.Scan("", WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 1, Type: OpPut, Value: "a2"},
+		},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+	}) {
+		t.Fatalf("seq<=2 scan = %#v", got)
+	}
+	wantAll := map[string][]Op{
+		"a": {
+			{Index: 3, Type: OpPut, Value: "a3"},
+			{Index: 2, Type: OpDelete, Value: nil},
+			{Index: 1, Type: OpPut, Value: "a2"},
+		},
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
+	}
+	if got := d.Scan(""); !reflect.DeepEqual(got, wantAll) {
+		t.Fatalf("full scan = %#v, want %#v", got, wantAll)
+	}
+	for k, ops := range d.Scan("") {
+		for i := 1; i < len(ops); i++ {
+			if ops[i-1].Index <= ops[i].Index {
+				t.Fatalf("key %q ops not strictly descending at %d", k, i)
+			}
+		}
+	}
+	if got := d.Scan("", WithSeqBegin(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {
+			{Index: 3, Type: OpPut, Value: "a3"},
+			{Index: 2, Type: OpDelete, Value: nil},
+		},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+		"d": {{Index: 3, Type: OpPut, Value: "d1"}},
+	}) {
+		t.Fatalf("seq>=2 scan = %#v", got)
+	}
+	if got := d.Scan("", WithSeqBegin(2), WithSeqEnd(2)); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Index: 2, Type: OpDelete, Value: nil}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+	}) {
+		t.Fatalf("2<=seq<=2 scan = %#v", got)
+	}
+	if got := d.Scan("", WithSeqBegin(4), WithSeqEnd(-1)); len(got) != 0 {
+		t.Fatalf("seq>=4 scan = %#v, want empty", got)
+	}
+	if got := d.Scan("", WithSeqEnd(0)); len(got) != 0 {
+		t.Fatalf("seq<=0 scan = %#v, want empty", got)
+	}
+	if got := d.Scan("", WithSeqBegin(3), WithSeqEnd(2)); len(got) != 0 {
+		t.Fatalf("inverted seq scan = %#v, want empty", got)
+	}
+	if got := d.Scan("", WithEnd("")); len(got) != 0 {
+		t.Fatalf("empty key range scan = %#v, want empty", got)
+	}
+	for k, ops := range d.Scan("", WithSeqEnd(1)) {
+		if len(ops) == 0 {
+			t.Fatalf("key %q has empty oplist", k)
+		}
+	}
+	if got := d.Scan("b", WithEnd("d")); !reflect.DeepEqual(got, map[string][]Op{
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+		"c": {{Index: 2, Type: OpPut, Value: "c1"}},
+	}) {
+		t.Fatalf("range scan = %#v", got)
+	}
+	if got := d.Scan("aa", WithEnd("c")); !reflect.DeepEqual(got, map[string][]Op{
+		"b": {{Index: 1, Type: OpPut, Value: "b1"}},
+	}) {
+		t.Fatalf("missing start scan = %#v", got)
+	}
+
+	snapshot := d.Scan("", WithSeqEnd(3))
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: "a4"},
+		KV{Key: "d", Type: OpPut, Value: "d2"},
+	)
+	if got := d.Scan("", WithSeqEnd(3)); !reflect.DeepEqual(got, snapshot) {
+		t.Fatalf("old seq snapshot changed: %#v, want %#v", got, snapshot)
+	}
+	full := d.Scan("")
+	if len(full["a"]) != 4 || full["a"][0].Value != "a4" || len(full["d"]) != 2 || full["d"][0].Value != "d2" {
+		t.Fatalf("full scan after new write = %#v", full)
+	}
+}
+
+func TestDBRotateCASKeepsReadonly(t *testing.T) {
+	d := NewDB()
+	impl := dbImpl(t, d)
+	mustWrite(t, d, KV{Key: "seed", Type: OpPut, Value: "v"})
+	initialActive := impl.state.Load().active
+
+	const (
+		workers = 8
+		rounds  = 25
+	)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for r := 0; r < rounds; r++ {
+				d.Rotate()
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	st := impl.state.Load()
+	want := workers * rounds
+	if len(st.readonly) != want {
+		t.Fatalf("readonly len = %d, want %d", len(st.readonly), want)
+	}
+	if st.readonly[0] != initialActive {
+		t.Fatal("initial active missing from start of readonly list")
+	}
+	seen := make(map[ReadOnlySkiplist]struct{}, want+1)
+	for _, ro := range st.readonly {
+		if _, dup := seen[ro]; dup {
+			t.Fatalf("duplicate readonly skiplist %p", ro)
+		}
+		seen[ro] = struct{}{}
+		sl, ok := ro.(*Skiplist)
+		if !ok {
+			t.Fatalf("readonly type = %T, want *Skiplist", ro)
+		}
+		if sl.seqno != impl.seqno {
+			t.Fatal("readonly skiplist does not share DB seqno")
+		}
+	}
+	if _, dup := seen[st.active]; dup {
+		t.Fatal("active skiplist also present in readonly list")
+	}
+	active, ok := st.active.(*Skiplist)
+	if !ok {
+		t.Fatalf("active type = %T, want *Skiplist", st.active)
+	}
+	if active.seqno != impl.seqno {
+		t.Fatal("active skiplist does not share DB seqno")
+	}
+	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"seed": {{Index: 1, Type: OpPut, Value: "v"}},
+	}) {
+		t.Fatalf("scan after rotations = %#v", got)
+	}
+}
+
+func TestDBConcurrentWriteScanRotate(t *testing.T) {
+	const iterations = 2
+	for iter := 0; iter < iterations; iter++ {
+		t.Run(fmt.Sprintf("iter-%d", iter), func(t *testing.T) {
+			d := NewDB()
+			impl := dbImpl(t, d)
+			const (
+				writers   = 4
+				readers   = 3
+				rotators  = 2
+				ownKeys   = 8
+				rounds    = 6
+				rotRounds = 10
+				shared    = 4
+				scanLoops = 80
+			)
+			var wg sync.WaitGroup
+			errc := make(chan error, writers+readers+rotators)
+
+			for w := 0; w < writers; w++ {
+				wg.Add(1)
+				go func(w int) {
+					defer wg.Done()
+					for r := 0; r < rounds; r++ {
+						var batch []KV
+						for j := 0; j < ownKeys; j++ {
+							key := fmt.Sprintf("own-%02d-%02d", w, j)
+							batch = append(batch, KV{Key: key, Type: OpDelete})
+							batch = append(batch, KV{Key: key, Type: OpPut, Value: r*1000 + j})
+						}
+						for s := 0; s < shared; s++ {
+							key := fmt.Sprintf("shared-%02d", s)
+							if (w+r+s)%2 == 0 {
+								batch = append(batch, KV{Key: key, Type: OpPut, Value: w*100 + r})
+							} else {
+								batch = append(batch, KV{Key: key, Type: OpDelete})
+							}
+						}
+						if err := d.Write(batch); err != nil {
+							errc <- fmt.Errorf("writer %d: %w", w, err)
+							return
+						}
+					}
+				}(w)
+			}
+
+			for rt := 0; rt < rotators; rt++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for r := 0; r < rotRounds; r++ {
+						d.Rotate()
+					}
+				}()
+			}
+
+			for rd := 0; rd < readers; rd++ {
+				wg.Add(1)
+				go func(rd int) {
+					defer wg.Done()
+					for i := 0; i < scanLoops; i++ {
+						start := fmt.Sprintf("own-%02d", rd%writers)
+						end := fmt.Sprintf("own-%02d\xff", (rd+2)%writers)
+						if start >= end {
+							start, end = "", "\xff"
+						}
+						var res map[string][]Op
+						cutoff := uint64(i%((writers*rounds)+1) + 1)
+						filtered := i%3 == 0
+						if filtered {
+							res = d.Scan(start, WithEnd(end), WithSeqBegin(1), WithSeqEnd(int64(cutoff)))
+						} else {
+							res = d.Scan(start, WithEnd(end))
+						}
+						for k, ops := range res {
+							if k < start || k >= end {
+								errc <- fmt.Errorf("reader %d: key %q out of [%q,%q)", rd, k, start, end)
+								return
+							}
+							if len(ops) == 0 {
+								errc <- fmt.Errorf("reader %d: key %q has empty oplist", rd, k)
+								return
+							}
+							for j, op := range ops {
+								if op.Type != OpPut && op.Type != OpDelete {
+									errc <- fmt.Errorf("reader %d: key %q invalid type %v", rd, k, op.Type)
+									return
+								}
+								if op.Type == OpDelete && op.Value != nil {
+									errc <- fmt.Errorf("reader %d: key %q delete op has value %#v", rd, k, op.Value)
+									return
+								}
+								if op.Index == 0 {
+									errc <- fmt.Errorf("reader %d: key %q op index 0", rd, k)
+									return
+								}
+								if j > 0 && ops[j-1].Index <= op.Index {
+									errc <- fmt.Errorf("reader %d: key %q indexes not descending: %d then %d", rd, k, ops[j-1].Index, op.Index)
+									return
+								}
+								if filtered && op.Index > cutoff {
+									errc <- fmt.Errorf("reader %d: op index %d exceeds seq %d", rd, op.Index, cutoff)
+									return
+								}
+							}
+						}
+					}
+				}(rd)
+			}
+
+			wg.Wait()
+			close(errc)
+			for err := range errc {
+				t.Fatal(err)
+			}
+
+			if got := impl.seqno.Load(); got != writers*rounds {
+				t.Fatalf("seqno = %d, want %d", got, writers*rounds)
+			}
+			st := impl.state.Load()
+			if len(st.readonly) != rotators*rotRounds {
+				t.Fatalf("readonly len = %d, want %d", len(st.readonly), rotators*rotRounds)
+			}
+			full := d.Scan("")
+			for w := 0; w < writers; w++ {
+				batchIndexes := make(map[int]uint64)
+				for j := 0; j < ownKeys; j++ {
+					key := fmt.Sprintf("own-%02d-%02d", w, j)
+					ops := full[key]
+					if len(ops) != rounds {
+						t.Fatalf("%s ops = %d, want %d", key, len(ops), rounds)
+					}
+					last := ops[0]
+					if last.Type != OpPut || last.Value != (rounds-1)*1000+j {
+						t.Fatalf("%s newest op = %#v", key, last)
+					}
+					for i := 1; i < len(ops); i++ {
+						if ops[i-1].Index <= ops[i].Index {
+							t.Fatalf("%s indexes not descending at %d", key, i)
+						}
+					}
+					for _, op := range ops {
+						round := op.Value.(int) / 1000
+						if prev, ok := batchIndexes[round]; ok {
+							if prev != op.Index {
+								t.Fatalf("writer %d round %d indexes differ: %d vs %d", w, round, prev, op.Index)
+							}
+						} else {
+							batchIndexes[round] = op.Index
+						}
+					}
+				}
+				for r := 1; r < rounds; r++ {
+					if batchIndexes[r-1] >= batchIndexes[r] {
+						t.Fatalf("writer %d batch indexes not increasing: %d then %d", w, batchIndexes[r-1], batchIndexes[r])
+					}
+				}
+			}
+			for s := 0; s < shared; s++ {
+				key := fmt.Sprintf("shared-%02d", s)
+				ops := full[key]
+				if len(ops) != writers*rounds {
+					t.Fatalf("%s ops = %d, want %d", key, len(ops), writers*rounds)
+				}
+				for i := 1; i < len(ops); i++ {
+					if ops[i-1].Index <= ops[i].Index {
+						t.Fatalf("%s indexes not descending at %d", key, i)
+					}
+				}
+			}
+			for _, list := range append([]ReadOnlySkiplist{st.active}, st.readonly...) {
+				sl, ok := list.(*Skiplist)
+				if !ok {
+					t.Fatalf("list type = %T, want *Skiplist", list)
+				}
+				if sl.seqno != impl.seqno {
+					t.Fatal("skiplist does not share DB seqno")
+				}
+			}
+		})
+	}
+}
