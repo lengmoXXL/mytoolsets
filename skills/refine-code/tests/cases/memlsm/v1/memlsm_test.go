@@ -16,22 +16,7 @@ func mustWrite(t *testing.T, d DB, kvs ...KV) {
 	}
 }
 
-func mustWriteVersion(t *testing.T, m *Skiplist, version uint64, kvs ...KV) {
-	t.Helper()
-	if err := m.Write(version, kvs); err != nil {
-		t.Fatalf("Write(%d, %v): %v", version, kvs, err)
-	}
-}
-
-func listNodes(m *Skiplist) []*node {
-	var nodes []*node
-	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
-		nodes = append(nodes, n)
-	}
-	return nodes
-}
-
-func verifyBatchHistory(t *testing.T, list ReadOnlyList, writers, rounds, ownKeys, shared int) {
+func verifyBatchHistory(t *testing.T, list readOnlyList, writers, rounds, ownKeys, shared int) {
 	t.Helper()
 	full := list.Scan("")
 	for w := 0; w < writers; w++ {
@@ -83,13 +68,9 @@ func verifyBatchHistory(t *testing.T, list ReadOnlyList, writers, rounds, ownKey
 }
 
 func TestWriteBatch(t *testing.T) {
-	m := NewSkiplist()
-	if err := m.Write(1, nil); err != nil {
-		t.Fatalf("Write(nil): %v", err)
-	}
-	if err := m.Write(1, []KV{}); err != nil {
-		t.Fatalf("Write(empty): %v", err)
-	}
+	m := newSkipList()
+	m.Write(1, nil)
+	m.Write(1, []KV{})
 	if got := m.Scan(""); len(got) != 0 {
 		t.Fatalf("scan after empty writes = %#v, want empty", got)
 	}
@@ -100,7 +81,7 @@ func TestWriteBatch(t *testing.T) {
 		{Key: "b", Type: OpDelete},
 		{Key: "c", Type: OpPut, Value: "three"},
 	}
-	mustWriteVersion(t, m, 1, batch...)
+	m.Write(1, batch)
 
 	got := m.Scan("")
 	want := map[string][]Op{
@@ -112,14 +93,14 @@ func TestWriteBatch(t *testing.T) {
 		t.Fatalf("scan = %#v, want %#v", got, want)
 	}
 
-	mustWriteVersion(t, m, 2,
-		KV{Key: "a", Type: OpPut, Value: 10},
-		KV{Key: "a", Type: OpDelete},
-		KV{Key: "d", Type: OpPut, Value: 1},
-		KV{Key: "d", Type: OpPut, Value: 2},
-		KV{Key: "e", Type: OpDelete},
-		KV{Key: "e", Type: OpPut, Value: 5},
-	)
+	m.Write(2, []KV{
+		{Key: "a", Type: OpPut, Value: 10},
+		{Key: "a", Type: OpDelete},
+		{Key: "d", Type: OpPut, Value: 1},
+		{Key: "d", Type: OpPut, Value: 2},
+		{Key: "e", Type: OpDelete},
+		{Key: "e", Type: OpPut, Value: 5},
+	})
 	got = m.Scan("")
 	want = map[string][]Op{
 		"a": {
@@ -137,17 +118,17 @@ func TestWriteBatch(t *testing.T) {
 }
 
 func TestMultiVersionAndTombstones(t *testing.T) {
-	m := NewSkiplist()
-	mustWriteVersion(t, m, 1,
-		KV{Key: "k", Type: OpPut, Value: "v1"},
-		KV{Key: "other", Type: OpPut, Value: "x"},
-	)
-	mustWriteVersion(t, m, 2,
-		KV{Key: "k", Type: OpPut, Value: "v2"},
-		KV{Key: "k", Type: OpDelete},
-		KV{Key: "k", Type: OpPut, Value: "v3"},
-	)
-	mustWriteVersion(t, m, 3, KV{Key: "k", Type: OpDelete})
+	m := newSkipList()
+	m.Write(1, []KV{
+		{Key: "k", Type: OpPut, Value: "v1"},
+		{Key: "other", Type: OpPut, Value: "x"},
+	})
+	m.Write(2, []KV{
+		{Key: "k", Type: OpPut, Value: "v2"},
+		{Key: "k", Type: OpDelete},
+		{Key: "k", Type: OpPut, Value: "v3"},
+	})
+	m.Write(3, []KV{{Key: "k", Type: OpDelete}})
 
 	ops := m.Scan("k", WithEnd("l"))["k"]
 	want := []Op{
@@ -171,15 +152,15 @@ func TestMultiVersionAndTombstones(t *testing.T) {
 }
 
 func TestScanRangeBoundaries(t *testing.T) {
-	m := NewSkiplist()
-	mustWriteVersion(t, m, 1,
-		KV{Key: "", Type: OpPut, Value: "empty"},
-		KV{Key: "a", Type: OpPut, Value: 1},
-		KV{Key: "b", Type: OpPut, Value: 2},
-		KV{Key: "ba", Type: OpPut, Value: 3},
-		KV{Key: "c", Type: OpPut, Value: 4},
-		KV{Key: "z", Type: OpPut, Value: 5},
-	)
+	m := newSkipList()
+	m.Write(1, []KV{
+		{Key: "", Type: OpPut, Value: "empty"},
+		{Key: "a", Type: OpPut, Value: 1},
+		{Key: "b", Type: OpPut, Value: 2},
+		{Key: "ba", Type: OpPut, Value: 3},
+		{Key: "c", Type: OpPut, Value: 4},
+		{Key: "z", Type: OpPut, Value: 5},
+	})
 
 	tests := []struct {
 		name       string
@@ -228,17 +209,17 @@ func TestScanRangeBoundaries(t *testing.T) {
 }
 
 func TestScanFromMiddleKey(t *testing.T) {
-	m := NewSkiplist()
+	m := newSkipList()
 	const total = 2000
 	for start := 0; start < total; start += 100 {
 		batch := make([]KV, 0, 100)
 		for j := start; j < start+100 && j < total; j++ {
 			batch = append(batch, KV{Key: fmt.Sprintf("k-%05d", j), Type: OpPut, Value: j})
 		}
-		mustWriteVersion(t, m, uint64(start/100+1), batch...)
+		m.Write(uint64(start/100+1), batch)
 	}
-	mustWriteVersion(t, m, 21, KV{Key: "k-01234", Type: OpPut, Value: "updated"})
-	mustWriteVersion(t, m, 22, KV{Key: "k-01234", Type: OpDelete})
+	m.Write(21, []KV{{Key: "k-01234", Type: OpPut, Value: "updated"}})
+	m.Write(22, []KV{{Key: "k-01234", Type: OpDelete}})
 
 	got := m.Scan("k-01230", WithEnd("k-01250"))
 	if len(got) != 20 {
@@ -274,24 +255,24 @@ func TestScanFromMiddleKey(t *testing.T) {
 }
 
 func TestScanVersionFilter(t *testing.T) {
-	m := NewSkiplist()
+	m := newSkipList()
 	if got := m.Scan(""); len(got) != 0 {
 		t.Fatalf("empty map scan = %v", got)
 	}
 
-	mustWriteVersion(t, m, 1,
-		KV{Key: "a", Type: OpPut, Value: "a1"},
-		KV{Key: "a", Type: OpPut, Value: "a2"},
-		KV{Key: "b", Type: OpPut, Value: "b1"},
-	)
-	mustWriteVersion(t, m, 2,
-		KV{Key: "a", Type: OpDelete},
-		KV{Key: "c", Type: OpPut, Value: "c1"},
-	)
-	mustWriteVersion(t, m, 3,
-		KV{Key: "a", Type: OpPut, Value: "a3"},
-		KV{Key: "d", Type: OpPut, Value: "d1"},
-	)
+	m.Write(1, []KV{
+		{Key: "a", Type: OpPut, Value: "a1"},
+		{Key: "a", Type: OpPut, Value: "a2"},
+		{Key: "b", Type: OpPut, Value: "b1"},
+	})
+	m.Write(2, []KV{
+		{Key: "a", Type: OpDelete},
+		{Key: "c", Type: OpPut, Value: "c1"},
+	})
+	m.Write(3, []KV{
+		{Key: "a", Type: OpPut, Value: "a3"},
+		{Key: "d", Type: OpPut, Value: "d1"},
+	})
 
 	if got := m.Scan("", WithVersionEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 1, Type: OpPut, Value: "a2"}},
@@ -361,7 +342,7 @@ func TestScanVersionFilter(t *testing.T) {
 		t.Fatalf("version end -1 scan = %#v, want %#v", other, got)
 	}
 
-	mustWriteVersion(t, m, 4, KV{Key: "a", Type: OpPut, Value: "a4"}, KV{Key: "d", Type: OpPut, Value: "d2"})
+	m.Write(4, []KV{{Key: "a", Type: OpPut, Value: "a4"}, {Key: "d", Type: OpPut, Value: "d2"}})
 	snapshot := m.Scan("", WithVersionEnd(3))
 	if _, ok := snapshot["d"]; !ok || len(snapshot["d"]) != 1 || snapshot["d"][0].Value != "d1" {
 		t.Fatalf("snapshot d ops = %#v", snapshot["d"])
@@ -380,7 +361,7 @@ func TestInterfaceValueTypes(t *testing.T) {
 		Name string
 		N    int
 	}
-	m := NewSkiplist()
+	m := newSkipList()
 	values := map[string]interface{}{
 		"str":    "hello",
 		"int":    42,
@@ -398,7 +379,7 @@ func TestInterfaceValueTypes(t *testing.T) {
 	for _, k := range keys {
 		batch = append(batch, KV{Key: k, Type: OpPut, Value: values[k]})
 	}
-	mustWriteVersion(t, m, 1, batch...)
+	m.Write(1, batch)
 
 	got := m.Scan("")
 	for _, k := range keys {
@@ -419,22 +400,22 @@ func TestInterfaceValueTypes(t *testing.T) {
 }
 
 func TestNodeOrdering(t *testing.T) {
-	m := NewSkiplist()
-	mustWriteVersion(t, m, 1,
-		KV{Key: "m", Type: OpPut, Value: 1},
-		KV{Key: "c", Type: OpPut, Value: 2},
-		KV{Key: "z", Type: OpPut, Value: 3},
-		KV{Key: "a", Type: OpPut, Value: 4},
-		KV{Key: "q", Type: OpPut, Value: 5},
-		KV{Key: "c", Type: OpPut, Value: 6},
-	)
-	mustWriteVersion(t, m, 2,
-		KV{Key: "a", Type: OpPut, Value: 7},
-		KV{Key: "m", Type: OpPut, Value: 8},
-		KV{Key: "z", Type: OpDelete},
-	)
+	m := newSkipList()
+	m.Write(1, []KV{
+		{Key: "m", Type: OpPut, Value: 1},
+		{Key: "c", Type: OpPut, Value: 2},
+		{Key: "z", Type: OpPut, Value: 3},
+		{Key: "a", Type: OpPut, Value: 4},
+		{Key: "q", Type: OpPut, Value: 5},
+		{Key: "c", Type: OpPut, Value: 6},
+	})
+	m.Write(2, []KV{
+		{Key: "a", Type: OpPut, Value: 7},
+		{Key: "m", Type: OpPut, Value: 8},
+		{Key: "z", Type: OpDelete},
+	})
 
-	nodes := listNodes(m)
+	nodes := m.records()
 	if len(nodes) != 8 {
 		t.Fatalf("node count = %d, want 8", len(nodes))
 	}
@@ -483,7 +464,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 	const iterations = 3
 	for iter := 0; iter < iterations; iter++ {
 		t.Run(fmt.Sprintf("iter-%d", iter), func(t *testing.T) {
-			m := NewSkiplist()
+			m := newSkipList()
 			const (
 				writers   = 8
 				readers   = 4
@@ -519,10 +500,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 								batch = append(batch, KV{Key: key, Type: OpDelete})
 							}
 						}
-						if err := m.Write(dbVersion.Add(1), batch); err != nil {
-							errc <- fmt.Errorf("writer %d: %w", w, err)
-							return
-						}
+						m.Write(dbVersion.Add(1), batch)
 					}
 				}(w)
 			}
@@ -657,8 +635,8 @@ func sameKey(records []record) bool {
 func TestDBInitialState(t *testing.T) {
 	impl, d := openTestDB(t, Config{})
 	st := impl.state.Load()
-	if len(st.readonly) != 0 || hasSortedLists(st) {
-		t.Fatalf("initial readonly=%d sorted=%d, want 0", len(st.readonly), len(allSortedLists(st)))
+	if len(st.readOnly) != 0 || hasSortedLists(st) {
+		t.Fatalf("initial readOnly=%d sorted=%d, want 0", len(st.readOnly), len(allSortedLists(st)))
 	}
 	if len(st.levels) != defaultSortedListLevels {
 		t.Fatalf("initial levels = %d, want %d", len(st.levels), defaultSortedListLevels)
@@ -695,8 +673,8 @@ func TestDBAutoRotateIsolation(t *testing.T) {
 	st1 := waitForState(t, impl, "first rotate", func(st *dbState) bool {
 		return st.active != firstActive
 	})
-	if len(st1.readonly) != 1 || st1.readonly[0] != firstActive {
-		t.Fatalf("after first rotate readonly = %#v, want [%p]", st1.readonly, firstActive)
+	if len(st1.readOnly) != 1 || st1.readOnly[0] != firstActive {
+		t.Fatalf("after first rotate readOnly = %#v, want [%p]", st1.readOnly, firstActive)
 	}
 	if hasSortedLists(st1) {
 		t.Fatalf("unexpected sorted lists after first rotate: %#v", st1.levels)
@@ -718,7 +696,7 @@ func TestDBAutoRotateIsolation(t *testing.T) {
 		"b": {{Version: 1, Type: OpPut, Value: 1}},
 		"c": {{Version: 1, Type: OpPut, Value: 2}},
 	}) {
-		t.Fatalf("old readonly changed after new write = %#v", got)
+		t.Fatalf("old readOnly changed after new write = %#v", got)
 	}
 	if got := st1.active.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 2, Type: OpPut, Value: "v2"}},
@@ -759,7 +737,7 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 		return st.active != active2
 	})
 	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
-		return hasSortedLists(st) && len(st.readonly) == 0
+		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
 	checkLevelRanges(t, st)
 
@@ -839,7 +817,7 @@ func TestDBSortedListLevelsConfig(t *testing.T) {
 		return st.active != active2
 	})
 	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
-		return hasSortedLists(st) && len(st.readonly) == 0
+		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
 	checkLevelRanges(t, st)
 	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 2 {
@@ -879,7 +857,7 @@ func TestDBMergeAndVersionFilter(t *testing.T) {
 		return st.active != active2
 	})
 	waitForState(t, impl, "compaction", func(st *dbState) bool {
-		return hasSortedLists(st) && len(st.readonly) == 0
+		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
 	mustWrite(t, d,
 		KV{Key: "a", Type: OpPut, Value: "a3"},
@@ -1092,7 +1070,7 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 			}
 
 			waitForState(t, impl, "maintenance", func(st *dbState) bool {
-				return hasSortedLists(st) && len(st.readonly) <= 1
+				return hasSortedLists(st) && len(st.readOnly) <= 1
 			})
 			if got := impl.dbVersion.Load(); got != writers*rounds {
 				t.Fatalf("version = %d, want %d", got, writers*rounds)

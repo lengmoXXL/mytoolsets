@@ -49,18 +49,18 @@ type node struct {
 	next [maxHeight]atomic.Pointer[node]
 }
 
-type Skiplist struct {
+type skipList struct {
 	head *node
 	size atomic.Int64
 }
 
-func NewSkiplist() *Skiplist {
-	return &Skiplist{head: &node{}}
+func newSkipList() *skipList {
+	return &skipList{head: &node{}}
 }
 
-func (s *Skiplist) Write(version uint64, kvs []KV) error {
+func (s *skipList) Write(version uint64, kvs []KV) {
 	if len(kvs) == 0 {
-		return nil
+		return
 	}
 	last := make(map[string]int, len(kvs))
 	for i, kv := range kvs {
@@ -83,7 +83,6 @@ func (s *Skiplist) Write(version uint64, kvs []KV) error {
 		s.insert(n, heightFor(version, kv.Key))
 		s.size.Add(1)
 	}
-	return nil
 }
 
 type ScanOption func(*scanOptions)
@@ -136,7 +135,7 @@ func (o scanOptions) appendOp(res map[string][]Op, r record) {
 	}
 }
 
-func (s *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
+func (s *skipList) Scan(key string, opts ...ScanOption) map[string][]Op {
 	o := parseScanOptions(opts)
 	res := make(map[string][]Op)
 	if o.emptyRange(key) {
@@ -160,7 +159,7 @@ func (s *Skiplist) Scan(key string, opts ...ScanOption) map[string][]Op {
 	return res
 }
 
-func (s *Skiplist) insert(n *node, height int) {
+func (s *skipList) insert(n *node, height int) {
 	preds := make([]*node, height)
 	succs := make([]*node, height)
 	for lvl := 0; lvl < height; {
@@ -172,7 +171,7 @@ func (s *Skiplist) insert(n *node, height int) {
 	}
 }
 
-func (s *Skiplist) find(n *node, height int, preds, succs []*node) {
+func (s *skipList) find(n *node, height int, preds, succs []*node) {
 	pred := s.head
 	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
 		succ := pred.next[lvl].Load()
@@ -217,7 +216,7 @@ func heightFor(version uint64, key string) int {
 	return min(bits.TrailingZeros64(h)+1, maxHeight)
 }
 
-func (s *Skiplist) records() []record {
+func (s *skipList) records() []record {
 	records := make([]record, 0, s.size.Load())
 	for n := s.head.next[0].Load(); n != nil; n = n.next[0].Load() {
 		records = append(records, n.record)
@@ -279,12 +278,12 @@ func (l level) records() []record {
 	return records
 }
 
-type ReadOnlyList interface {
+type readOnlyList interface {
 	Scan(key string, opts ...ScanOption) map[string][]Op
 }
 
 type DB interface {
-	ReadOnlyList
+	readOnlyList
 	Write(kvs []KV) error
 	Close() error
 }
@@ -297,8 +296,8 @@ type Config struct {
 }
 
 type dbState struct {
-	active   *Skiplist
-	readonly []*Skiplist
+	active   *skipList
+	readOnly []*skipList
 	levels   []level
 }
 
@@ -339,7 +338,7 @@ func NewDB(cfg Config) DB {
 		done:             make(chan struct{}),
 	}
 	d.state.Store(&dbState{
-		active: NewSkiplist(),
+		active: newSkipList(),
 		levels: make([]level, d.sortedListLevels),
 	})
 	go d.background()
@@ -358,14 +357,15 @@ func (d *db) Write(kvs []KV) error {
 	d.writers.Add(1)
 	defer d.writers.Add(-1)
 	version := d.dbVersion.Add(1)
-	return d.state.Load().active.Write(version, kvs)
+	d.state.Load().active.Write(version, kvs)
+	return nil
 }
 
 func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
 	st := d.state.Load()
-	lists := make([]ReadOnlyList, 0, 1+len(st.readonly)+len(st.levels))
+	lists := make([]readOnlyList, 0, 1+len(st.readOnly)+len(st.levels))
 	lists = append(lists, st.active)
-	for _, sl := range st.readonly {
+	for _, sl := range st.readOnly {
 		lists = append(lists, sl)
 	}
 	for i := range st.levels {
@@ -419,23 +419,23 @@ func (d *db) maintain() {
 
 func (d *db) rotate() {
 	cur := d.state.Load()
-	readonly := make([]*Skiplist, len(cur.readonly), len(cur.readonly)+1)
-	copy(readonly, cur.readonly)
-	readonly = append(readonly, cur.active)
+	readOnly := make([]*skipList, len(cur.readOnly), len(cur.readOnly)+1)
+	copy(readOnly, cur.readOnly)
+	readOnly = append(readOnly, cur.active)
 	d.state.Store(&dbState{
-		active:   NewSkiplist(),
-		readonly: readonly,
+		active:   newSkipList(),
+		readOnly: readOnly,
 		levels:   cur.levels,
 	})
 }
 
 func (d *db) compact() {
 	st := d.state.Load()
-	if len(st.readonly) <= 1 || d.writers.Load() != 0 {
+	if len(st.readOnly) <= 1 || d.writers.Load() != 0 {
 		return
 	}
 	var incoming []record
-	for _, sl := range st.readonly {
+	for _, sl := range st.readOnly {
 		incoming = append(incoming, sl.records()...)
 	}
 	levels := append([]level(nil), st.levels...)
