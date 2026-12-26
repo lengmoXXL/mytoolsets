@@ -1,4 +1,4 @@
-package v1
+package memlsm
 
 import (
 	"fmt"
@@ -16,9 +16,9 @@ func mustWrite(t *testing.T, d DB, kvs ...KV) {
 	}
 }
 
-func verifyBatchHistory(t *testing.T, list readOnlyList, writers, rounds, ownKeys, shared int) {
+func verifyBatchHistory(t *testing.T, source scanSource, writers, rounds, ownKeys, shared int) {
 	t.Helper()
-	full := list.Scan("")
+	full := source.Scan("")
 	for w := 0; w < writers; w++ {
 		batchVersions := make(map[int]uint64)
 		for j := 0; j < ownKeys; j++ {
@@ -622,8 +622,8 @@ func TestDBInitialState(t *testing.T) {
 	if st.active == nil {
 		t.Fatal("initial active skiplist missing")
 	}
-	if impl.maxActiveNodes != defaultMaxActiveNodes || impl.sortedListSize != defaultSortedListSize || impl.sortedListLevels != defaultSortedListLevels || impl.checkInterval != defaultCheckInterval {
-		t.Fatalf("default config not applied: max=%d sorted=%d levels=%d interval=%v", impl.maxActiveNodes, impl.sortedListSize, impl.sortedListLevels, impl.checkInterval)
+	if impl.maxActiveNodes != defaultMaxActiveNodes || impl.sortedListSize != defaultSortedListSize || impl.checkInterval != defaultCheckInterval {
+		t.Fatalf("default config not applied: max=%d sorted=%d interval=%v", impl.maxActiveNodes, impl.sortedListSize, impl.checkInterval)
 	}
 	if got := d.Scan(""); len(got) != 0 {
 		t.Fatalf("initial scan = %#v, want empty", got)
@@ -737,14 +737,14 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 		t.Fatalf("level list counts = %d/%d/%d, want 0/0/3", len(st.levels[0].lists), len(st.levels[1].lists), len(st.levels[2].lists))
 	}
 	var sawDelete bool
-	for i, sl := range lists {
-		if len(sl.records) == 0 || len(sl.records) > 2 {
-			t.Fatalf("sorted[%d] size = %d, want 1..2", i, len(sl.records))
+	for i, list := range lists {
+		if len(list.records) == 0 || len(list.records) > 2 {
+			t.Fatalf("sorted[%d] size = %d, want 1..2", i, len(list.records))
 		}
-		if i < len(lists)-1 && len(sl.records) != 2 {
-			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(sl.records))
+		if i < len(lists)-1 && len(list.records) != 2 {
+			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(list.records))
 		}
-		for j, r := range sl.records {
+		for j, r := range list.records {
 			if r.Key == "k" {
 				if r.Type != OpDelete || r.Value != nil {
 					t.Fatalf("reclaimed k record = %#v", r)
@@ -752,7 +752,7 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 				sawDelete = true
 			}
 			if j > 0 {
-				prev := sl.records[j-1]
+				prev := list.records[j-1]
 				if prev.Key > r.Key || (prev.Key == r.Key && prev.Version <= r.Version) {
 					t.Fatalf("sorted[%d] not ordered: %#v then %#v", i, prev, r)
 				}
@@ -775,6 +775,100 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 		if ops := full[key]; len(ops) != 1 || ops[0].Type != OpPut {
 			t.Fatalf("%s ops after compaction = %#v", key, ops)
 		}
+	}
+}
+
+func TestDBCompactionPrunesDeeperLevels(t *testing.T) {
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes: 1,
+		SortedListSize: 2,
+		CheckInterval:  time.Millisecond,
+	})
+	mustWrite(t, d,
+		KV{Key: "k", Type: OpPut, Value: "v1"},
+		KV{Key: "a", Type: OpPut, Value: 1},
+	)
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d,
+		KV{Key: "b", Type: OpPut, Value: 2},
+		KV{Key: "c", Type: OpPut, Value: 3},
+	)
+	waitForState(t, impl, "level 1 placement", func(st *dbState) bool {
+		return len(st.readOnly) == 0 && len(st.levels[0].lists) == 0 && len(st.levels[1].lists) > 0
+	})
+	mustWrite(t, d, KV{Key: "k", Type: OpDelete})
+	waitForState(t, impl, "second rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d, KV{Key: "k", Type: OpDelete})
+	st := waitForState(t, impl, "upper level compaction", func(st *dbState) bool {
+		return len(st.readOnly) == 0 && len(st.levels[0].lists) > 0
+	})
+	for _, lvl := range st.levels {
+		for i, list := range lvl.lists {
+			if len(list.records) == 0 || len(list.records) > 2 {
+				t.Fatalf("sorted list size = %d, want 1..2", len(list.records))
+			}
+			if i > 0 {
+				prev := lvl.lists[i-1].records[len(lvl.lists[i-1].records)-1].Key
+				if prev >= list.records[0].Key {
+					t.Fatalf("level lists overlap: %q >= %q", prev, list.records[0].Key)
+				}
+			}
+		}
+	}
+	for _, list := range st.levels[1].lists {
+		for _, r := range list.records {
+			if r.Key == "k" {
+				t.Fatalf("deeper level kept reclaimed k record: %#v", r)
+			}
+		}
+	}
+	if got := d.Scan("k", WithVersionEnd(1)); len(got) != 0 {
+		t.Fatalf("reclaimed deeper k still visible: %#v", got)
+	}
+	if got := d.Scan("k"); !reflect.DeepEqual(got, map[string][]Op{
+		"k": {{Version: 4, Type: OpDelete, Value: nil}},
+	}) {
+		t.Fatalf("scan k after cross-level compaction = %#v", got)
+	}
+	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Version: 1, Type: OpPut, Value: 1}},
+		"b": {{Version: 2, Type: OpPut, Value: 2}},
+		"c": {{Version: 2, Type: OpPut, Value: 3}},
+		"k": {{Version: 4, Type: OpDelete, Value: nil}},
+	}) {
+		t.Fatalf("full scan after cross-level compaction = %#v", got)
+	}
+}
+
+func TestDBCompactionKeepsPutNewerThanTombstone(t *testing.T) {
+	impl, d := openTestDB(t, Config{CheckInterval: time.Hour})
+	old := newSkipList()
+	old.Write(1, []KV{{Key: "k", Type: OpPut, Value: "v1"}})
+	deleted := newSkipList()
+	deleted.Write(2, []KV{{Key: "k", Type: OpDelete}})
+	newer := newSkipList()
+	newer.Write(3, []KV{{Key: "k", Type: OpPut, Value: "v3"}})
+	st := impl.state.Load()
+	impl.state.Store(&dbState{
+		active:   st.active,
+		readOnly: []*skipList{old, deleted, newer},
+		levels:   st.levels,
+	})
+	impl.compact()
+	if got := d.Scan("k", WithVersionEnd(1)); len(got) != 0 {
+		t.Fatalf("reclaimed old k still visible: %#v", got)
+	}
+	if got := d.Scan("k"); !reflect.DeepEqual(got, map[string][]Op{
+		"k": {
+			{Version: 3, Type: OpPut, Value: "v3"},
+			{Version: 2, Type: OpDelete, Value: nil},
+		},
+	}) {
+		t.Fatalf("scan k after compaction = %#v", got)
 	}
 }
 
@@ -1083,20 +1177,20 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 			for _, lvl := range st.levels {
 				all = append(all, lvl.lists...)
 			}
-			for _, sl := range all {
-				if len(sl.records) == 0 {
-					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(sl.records), impl.sortedListSize)
+			for _, list := range all {
+				if len(list.records) == 0 {
+					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records), impl.sortedListSize)
 				}
-				if len(sl.records) > impl.sortedListSize {
+				if len(list.records) > impl.sortedListSize {
 					same := true
-					for _, r := range sl.records[1:] {
-						if r.Key != sl.records[0].Key {
+					for _, r := range list.records[1:] {
+						if r.Key != list.records[0].Key {
 							same = false
 							break
 						}
 					}
 					if !same {
-						t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(sl.records), impl.sortedListSize)
+						t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records), impl.sortedListSize)
 					}
 				}
 			}

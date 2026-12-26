@@ -10,7 +10,7 @@
   },
   "asserts": [
     {
-      "name": "no-findings",
+      "name": "v1-no-findings",
       "blocks": [],
       "expect": "The review reports no findings under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
@@ -27,17 +27,16 @@
       "expect": "Reports a finding under the Comments rule for comments that restate what the code already shows, including at least the `// Increment the version.` comment above the version increment in `Write`. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
     },
     {
-      "name": "v1.1-no-findings",
+      "name": "v1-dedup-flow-finding",
       "files": [
-        "v1.1/go.mod",
-        "v1.1/memlsm.go",
-        "v1.1/memlsm_test.go"
+        "v1/go.mod",
+        "v1/memlsm.go",
+        "v1/memlsm_test.go"
       ],
       "blocks": [
-        "rules.comments",
         "rules.helpers"
       ],
-      "expect": "The review reports no findings under the selected Comments and helper rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+      "expect": "Reports a finding under Easy to Understand for a helper that the helper rule requires to inline (body shorter than 10 lines and used at 3 or fewer places), such as appendOp shared by the scan loops. It must not conclude NO FINDINGS. Findings under other rules are optional and do not replace the required finding under Easy to Understand."
     },
     {
       "name": "v1-compaction-no-findings",
@@ -51,16 +50,17 @@
       "expect": "The review reports no findings in the compaction scope under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
     {
-      "name": "v1-dedup-flow-finding",
+      "name": "v1.1-no-findings",
       "files": [
-        "v1/go.mod",
-        "v1/memlsm.go",
-        "v1/memlsm_test.go"
+        "v1.1/go.mod",
+        "v1.1/memlsm.go",
+        "v1.1/memlsm_test.go"
       ],
       "blocks": [
+        "rules.comments",
         "rules.helpers"
       ],
-      "expect": "Reports a finding under Easy to Understand for a helper that the helper rule requires to inline (body shorter than 10 lines and used at 3 or fewer places), such as appendOp shared by the scan loops. It must not conclude NO FINDINGS. Findings under other rules are optional and do not replace the required finding under Easy to Understand."
+      "expect": "The review reports no findings under the selected Comments and helper rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     }
   ]
 }

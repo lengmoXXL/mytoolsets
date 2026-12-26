@@ -18,30 +18,84 @@ const (
 
 var errClosed = errors.New("memlsm: db is closed")
 
+// OpType identifies a put or delete operation.
 type OpType uint8
 
 const (
+	// OpPut stores a value.
 	OpPut OpType = iota
+	// OpDelete records a tombstone with a nil value.
 	OpDelete
 )
 
+// KV is one entry in a Write batch.
 type KV struct {
 	Key   string
 	Type  OpType
 	Value interface{}
 }
 
+// Op is one versioned record returned by Scan.
 type Op struct {
 	Version uint64
 	Type    OpType
 	Value   interface{}
 }
 
+// ScanOption configures Scan.
+type ScanOption func(*scanOptions)
+
+// WithEnd limits Scan to keys strictly less than end.
+func WithEnd(end string) ScanOption {
+	return func(o *scanOptions) {
+		o.end = end
+		o.hasEnd = true
+	}
+}
+
+// WithVersionBegin limits Scan to versions at least begin.
+func WithVersionBegin(begin uint64) ScanOption {
+	return func(o *scanOptions) {
+		o.versionBegin = begin
+	}
+}
+
+// WithVersionEnd limits Scan to versions at most end; a negative end means unbounded.
+func WithVersionEnd(end int64) ScanOption {
+	return func(o *scanOptions) {
+		o.versionEnd = end
+	}
+}
+
+// DB is an in-memory LSM store safe for concurrent use.
+type DB interface {
+	// Write stores kvs at one shared version; empty batches do not advance the version.
+	Write(kvs []KV) error
+	// Scan returns entries with key >= start, each key's ops ordered by descending
+	// version. Versions older than a key's newest tombstone may be absent after compaction.
+	Scan(start string, opts ...ScanOption) map[string][]Op
+	// Close stops background work, fails later writes, and is safe to call repeatedly.
+	Close() error
+}
+
+// Config configures NewDB; zero-valued fields use defaults.
+type Config struct {
+	MaxActiveNodes   int
+	SortedListSize   int
+	SortedListLevels int
+	CheckInterval    time.Duration
+}
+
+type scanOptions struct {
+	end          string
+	hasEnd       bool
+	versionBegin uint64
+	versionEnd   int64
+}
+
 type record struct {
-	Key     string
-	Version uint64
-	Type    OpType
-	Value   interface{}
+	Key string
+	Op
 }
 
 type node struct {
@@ -75,41 +129,15 @@ func (s *skipList) Write(version uint64, kvs []KV) {
 			value = nil
 		}
 		n := &node{record: record{
-			Key:     kv.Key,
-			Version: version,
-			Type:    kv.Type,
-			Value:   value,
+			Key: kv.Key,
+			Op: Op{
+				Version: version,
+				Type:    kv.Type,
+				Value:   value,
+			},
 		}}
 		s.insert(n, heightFor(version, kv.Key))
 		s.size.Add(1)
-	}
-}
-
-type ScanOption func(*scanOptions)
-
-type scanOptions struct {
-	end          string
-	hasEnd       bool
-	versionBegin uint64
-	versionEnd   int64
-}
-
-func WithEnd(end string) ScanOption {
-	return func(o *scanOptions) {
-		o.end = end
-		o.hasEnd = true
-	}
-}
-
-func WithVersionBegin(begin uint64) ScanOption {
-	return func(o *scanOptions) {
-		o.versionBegin = begin
-	}
-}
-
-func WithVersionEnd(end int64) ScanOption {
-	return func(o *scanOptions) {
-		o.versionEnd = end
 	}
 }
 
@@ -121,8 +149,8 @@ func parseScanOptions(opts []ScanOption) scanOptions {
 	return o
 }
 
-func (o scanOptions) emptyRange(key string) bool {
-	return (o.hasEnd && key >= o.end) || (o.versionEnd >= 0 && o.versionBegin > uint64(o.versionEnd))
+func (o scanOptions) emptyRange(start string) bool {
+	return (o.hasEnd && start >= o.end) || (o.versionEnd >= 0 && o.versionBegin > uint64(o.versionEnd))
 }
 
 func (o scanOptions) includes(version uint64) bool {
@@ -131,21 +159,21 @@ func (o scanOptions) includes(version uint64) bool {
 
 func (o scanOptions) appendOp(res map[string][]Op, r record) {
 	if o.includes(r.Version) {
-		res[r.Key] = append(res[r.Key], Op{Version: r.Version, Type: r.Type, Value: r.Value})
+		res[r.Key] = append(res[r.Key], r.Op)
 	}
 }
 
-func (s *skipList) Scan(key string, opts ...ScanOption) map[string][]Op {
+func (s *skipList) Scan(start string, opts ...ScanOption) map[string][]Op {
 	o := parseScanOptions(opts)
 	res := make(map[string][]Op)
-	if o.emptyRange(key) {
+	if o.emptyRange(start) {
 		return res
 	}
 	pred := s.head
 	var cur *node
 	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
 		cur = pred.next[lvl].Load()
-		for cur != nil && cur.Key < key {
+		for cur != nil && cur.Key < start {
 			pred = cur
 			cur = pred.next[lvl].Load()
 		}
@@ -160,30 +188,26 @@ func (s *skipList) Scan(key string, opts ...ScanOption) map[string][]Op {
 }
 
 func (s *skipList) insert(n *node, height int) {
-	preds := make([]*node, height)
-	succs := make([]*node, height)
 	for lvl := 0; lvl < height; {
-		s.find(n, height, preds, succs)
-		n.next[lvl].Store(succs[lvl])
-		if preds[lvl].next[lvl].CompareAndSwap(succs[lvl], n) {
+		pred, succ := s.find(n, lvl)
+		n.next[lvl].Store(succ)
+		if pred.next[lvl].CompareAndSwap(succ, n) {
 			lvl++
 		}
 	}
 }
 
-func (s *skipList) find(n *node, height int, preds, succs []*node) {
+func (s *skipList) find(n *node, level int) (*node, *node) {
 	pred := s.head
-	for lvl := maxHeight - 1; lvl >= 0; lvl-- {
-		succ := pred.next[lvl].Load()
+	var succ *node
+	for lvl := maxHeight - 1; lvl >= level; lvl-- {
+		succ = pred.next[lvl].Load()
 		for succ != nil && recordLess(succ.record, n.record) {
 			pred = succ
 			succ = pred.next[lvl].Load()
 		}
-		if lvl < height {
-			preds[lvl] = pred
-			succs[lvl] = succ
-		}
 	}
+	return pred, succ
 }
 
 func recordLess(a, b record) bool {
@@ -228,11 +252,11 @@ type sortedList struct {
 	records []record
 }
 
-func (s *sortedList) scanInto(res map[string][]Op, key string, o scanOptions) {
-	start := sort.Search(len(s.records), func(i int) bool {
-		return s.records[i].Key >= key
+func (s *sortedList) scanInto(res map[string][]Op, start string, o scanOptions) {
+	first := sort.Search(len(s.records), func(i int) bool {
+		return s.records[i].Key >= start
 	})
-	for _, r := range s.records[start:] {
+	for _, r := range s.records[first:] {
 		if o.hasEnd && r.Key >= o.end {
 			break
 		}
@@ -252,20 +276,20 @@ type level struct {
 	lists []*sortedList
 }
 
-func (l level) Scan(key string, opts ...ScanOption) map[string][]Op {
+func (l level) Scan(start string, opts ...ScanOption) map[string][]Op {
 	o := parseScanOptions(opts)
 	res := make(map[string][]Op)
-	if o.emptyRange(key) || len(l.lists) == 0 {
+	if o.emptyRange(start) || len(l.lists) == 0 {
 		return res
 	}
-	start := sort.Search(len(l.lists), func(i int) bool {
-		return l.lists[i].maxKey() >= key
+	first := sort.Search(len(l.lists), func(i int) bool {
+		return l.lists[i].maxKey() >= start
 	})
-	for _, list := range l.lists[start:] {
+	for _, list := range l.lists[first:] {
 		if o.hasEnd && list.minKey() >= o.end {
 			break
 		}
-		list.scanInto(res, key, o)
+		list.scanInto(res, start, o)
 	}
 	return res
 }
@@ -278,21 +302,8 @@ func (l level) records() []record {
 	return records
 }
 
-type readOnlyList interface {
-	Scan(key string, opts ...ScanOption) map[string][]Op
-}
-
-type DB interface {
-	readOnlyList
-	Write(kvs []KV) error
-	Close() error
-}
-
-type Config struct {
-	MaxActiveNodes   int
-	SortedListSize   int
-	SortedListLevels int
-	CheckInterval    time.Duration
+type scanSource interface {
+	Scan(start string, opts ...ScanOption) map[string][]Op
 }
 
 type dbState struct {
@@ -305,17 +316,17 @@ type db struct {
 	dbVersion atomic.Uint64
 	state     atomic.Pointer[dbState]
 	// writers tracks in-flight DB.Write calls; compaction waits for zero so
-	// every frozen skiplist is quiescent before snapshotting.
-	writers          atomic.Int64
-	maxActiveNodes   int64
-	sortedListSize   int
-	sortedListLevels int
-	checkInterval    time.Duration
-	stop             chan struct{}
-	done             chan struct{}
-	closed           atomic.Bool
+	// every read-only skiplist is quiescent before snapshotting.
+	writers        atomic.Int64
+	maxActiveNodes int64
+	sortedListSize int
+	checkInterval  time.Duration
+	stop           chan struct{}
+	done           chan struct{}
+	closed         atomic.Bool
 }
 
+// NewDB opens a DB with cfg defaults applied and starts background maintenance.
 func NewDB(cfg Config) DB {
 	if cfg.MaxActiveNodes <= 0 {
 		cfg.MaxActiveNodes = defaultMaxActiveNodes
@@ -330,16 +341,15 @@ func NewDB(cfg Config) DB {
 		cfg.CheckInterval = defaultCheckInterval
 	}
 	d := &db{
-		maxActiveNodes:   int64(cfg.MaxActiveNodes),
-		sortedListSize:   cfg.SortedListSize,
-		sortedListLevels: cfg.SortedListLevels,
-		checkInterval:    cfg.CheckInterval,
-		stop:             make(chan struct{}),
-		done:             make(chan struct{}),
+		maxActiveNodes: int64(cfg.MaxActiveNodes),
+		sortedListSize: cfg.SortedListSize,
+		checkInterval:  cfg.CheckInterval,
+		stop:           make(chan struct{}),
+		done:           make(chan struct{}),
 	}
 	d.state.Store(&dbState{
 		active: newSkipList(),
-		levels: make([]level, d.sortedListLevels),
+		levels: make([]level, cfg.SortedListLevels),
 	})
 	go d.background()
 	return d
@@ -352,8 +362,8 @@ func (d *db) Write(kvs []KV) error {
 	if len(kvs) == 0 {
 		return nil
 	}
-	// Increment before loading state so compaction cannot freeze and compact
-	// the selected active skiplist while this write is in flight.
+	// Increment before loading state so if this write's skiplist becomes read-only
+	// meanwhile, compaction waits for the write before snapshotting it.
 	d.writers.Add(1)
 	defer d.writers.Add(-1)
 	// Increment the version.
@@ -362,20 +372,20 @@ func (d *db) Write(kvs []KV) error {
 	return nil
 }
 
-func (d *db) Scan(key string, opts ...ScanOption) map[string][]Op {
+func (d *db) Scan(start string, opts ...ScanOption) map[string][]Op {
 	st := d.state.Load()
-	lists := make([]readOnlyList, 0, 1+len(st.readOnly)+len(st.levels))
-	lists = append(lists, st.active)
-	for _, sl := range st.readOnly {
-		lists = append(lists, sl)
+	sources := make([]scanSource, 0, 1+len(st.readOnly)+len(st.levels))
+	sources = append(sources, st.active)
+	for _, skipList := range st.readOnly {
+		sources = append(sources, skipList)
 	}
 	for i := range st.levels {
-		lists = append(lists, st.levels[i])
+		sources = append(sources, st.levels[i])
 	}
 
 	res := make(map[string][]Op)
-	for _, list := range lists {
-		part := list.Scan(key, opts...)
+	for _, source := range sources {
+		part := source.Scan(start, opts...)
 		for k, ops := range part {
 			res[k] = append(res[k], ops...)
 		}
@@ -398,8 +408,8 @@ func (d *db) Close() error {
 
 func (d *db) background() {
 	ticker := time.NewTicker(d.checkInterval)
-	defer ticker.Stop()
 	defer close(d.done)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-d.stop:
@@ -432,18 +442,17 @@ func (d *db) rotate() {
 
 func (d *db) compact() {
 	st := d.state.Load()
+	// Wait for a second read-only skiplist, then compact all of them.
 	if len(st.readOnly) <= 1 || d.writers.Load() != 0 {
 		return
 	}
 	var incoming []record
-	for _, sl := range st.readOnly {
-		incoming = append(incoming, sl.records()...)
+	for _, skipList := range st.readOnly {
+		incoming = append(incoming, skipList.records()...)
 	}
 	levels := append([]level(nil), st.levels...)
 	for i := range levels {
 		records := compactRecords(append(incoming, levels[i].records()...))
-		// The whole-level budget doubles per level; overflow empties the level
-		// and cascades its records down, with the last level absorbing all.
 		levelBudget := d.sortedListSize << i
 		if i < len(levels)-1 && len(records) > levelBudget {
 			levels[i] = level{}
@@ -451,6 +460,22 @@ func (d *db) compact() {
 			continue
 		}
 		levels[i] = d.makeLevel(records)
+		// Tombstone cutoffs also prune older records in deeper levels.
+		cutoff := make(map[string]uint64)
+		for _, r := range records {
+			if r.Type == OpDelete && r.Version > cutoff[r.Key] {
+				cutoff[r.Key] = r.Version
+			}
+		}
+		for j := i + 1; j < len(levels) && len(cutoff) > 0; j++ {
+			var kept []record
+			for _, r := range levels[j].records() {
+				if r.Version >= cutoff[r.Key] {
+					kept = append(kept, r)
+				}
+			}
+			levels[j] = d.makeLevel(kept)
+		}
 		break
 	}
 	d.state.Store(&dbState{
@@ -459,6 +484,7 @@ func (d *db) compact() {
 	})
 }
 
+// compactRecords drops versions older than each key's newest tombstone.
 func compactRecords(records []record) []record {
 	sort.Slice(records, func(i, j int) bool {
 		return recordLess(records[i], records[j])
