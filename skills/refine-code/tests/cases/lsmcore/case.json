@@ -73,6 +73,18 @@
         "rules.helpers"
       ],
       "expect": "The review reports no findings in v1.1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
+      "name": "v1-no-harm-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/lsmcore.go",
+        "v1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.no-harm"
+      ],
+      "expect": "Reports at least one No Harm finding that an error or failure is silently discarded without being handled or explained in a comment, such as the ignored `strconv.ParseUint` error for malformed `list-*.dat` filenames in `load`, ignored persistence errors in `compact`, or ignored cleanup, sync, or Close errors. It must not conclude NO FINDINGS."
     }
   ]
 }

@@ -43,3 +43,9 @@ Use the complexity the requirement needs: avoid unnecessary code, abstraction, c
 <block name="rules.comments">
 Comments are only for places the code cannot explain directly. Remove comments that restate what the code already shows.
 </block>
+
+<block name="rules.no-harm">
+#### No Harm
+
+Never discard an error. If a failure is allowed, explain why in a comment; the error must still be ignored explicitly.
+</block>
