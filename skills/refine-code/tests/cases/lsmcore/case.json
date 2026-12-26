@@ -75,6 +75,18 @@
       "expect": "The review reports no findings in v1.1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
     {
+      "name": "v1.1-no-harm-no-findings",
+      "files": [
+        "v1.1/go.mod",
+        "v1.1/lsmcore.go",
+        "v1.1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.no-harm"
+      ],
+      "expect": "The review reports no findings in v1.1 under the No Harm rule and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
       "name": "v1-no-harm-finding",
       "files": [
         "v1/go.mod",

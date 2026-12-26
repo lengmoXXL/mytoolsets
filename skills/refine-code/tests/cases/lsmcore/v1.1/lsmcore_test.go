@@ -601,7 +601,11 @@ func TestConcurrentWriteScan(t *testing.T) {
 func openTestDB(t *testing.T, cfg Config) (*db, DB) {
 	t.Helper()
 	d := NewDB(cfg)
-	t.Cleanup(func() { _ = d.Close() })
+	t.Cleanup(func() {
+		if err := d.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
 	impl, ok := d.(*db)
 	if !ok {
 		t.Fatalf("NewDB returned %T, want *db", d)
@@ -1184,7 +1188,9 @@ func TestFileSortedListsRecoverCompactedSnapshot(t *testing.T) {
 	if ops := d.Scan("a")["a"]; !reflect.DeepEqual(ops, []Op{{Version: 1, Type: OpPut, Value: 1}}) {
 		t.Fatalf("scan a before close = %#v", ops)
 	}
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	reopened, d2 := openTestDB(t, Config{
 		SortedListSize: 2,
@@ -1210,7 +1216,9 @@ func TestFileSortedListsRecoverCompactedSnapshot(t *testing.T) {
 	if ops := d2.Scan("e")["e"]; len(ops) != 1 || ops[0].Version != 3 {
 		t.Fatalf("scan e after reopen = %#v", ops)
 	}
-	d2.Close()
+	if err := d2.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	reopened, d3 := openTestDB(t, Config{
 		SortedListSize:   2,
@@ -1229,7 +1237,9 @@ func TestFileSortedListsRecoverCompactedSnapshot(t *testing.T) {
 	}) {
 		t.Fatalf("second recovered scan = %#v", got)
 	}
-	d3.Close()
+	if err := d3.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 }
 
 func TestFileSortedListsReclaimObsoleteFiles(t *testing.T) {
@@ -1306,7 +1316,9 @@ func TestFileSortedListsReclaimObsoleteFiles(t *testing.T) {
 	if err := os.WriteFile(temp, []byte("partial"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	_, d2 := openTestDB(t, Config{
 		SortedListSize: 2,
@@ -1368,7 +1380,9 @@ func TestFileModeValueTypesAndValidation(t *testing.T) {
 	waitForState(t, impl, "compaction", func(st *dbState) bool {
 		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
-	d.Close()
+	if err := d.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	_, d2 := openTestDB(t, Config{
 		SortedListSize: 16,
@@ -1397,7 +1411,20 @@ func TestFileModeValueTypesAndValidation(t *testing.T) {
 			t.Fatalf("recovered %q = %#v, want %#v", k, ops, wantOp)
 		}
 	}
-	d2.Close()
+	if err := d2.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+}
+
+func TestFileOpenRejectsMalformedListName(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "list-bad.dat"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, d := openTestDB(t, Config{CheckInterval: time.Hour, Dir: dir})
+	if err := d.Write([]KV{{Key: "a", Type: OpPut, Value: 1}}); err == nil {
+		t.Fatal("Write succeeded with malformed list file")
+	}
 }
 
 func TestDBClose(t *testing.T) {

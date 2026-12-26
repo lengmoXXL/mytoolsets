@@ -23,6 +23,10 @@ type batchScanner interface {
 	Scan(start string, opts ...ScanOption) map[string][]Op
 }
 
+func (s *skipList) Write(version uint64, kvs []KV) {
+	s.writeNormalizedBatch(version, normalizeBatch(kvs))
+}
+
 func (s *skipList) Scan(start string, opts ...ScanOption) map[string][]Op {
 	res := make(map[string][]Op)
 	s.scanInto(res, start, parseScanOptions(opts))

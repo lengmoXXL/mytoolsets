@@ -151,10 +151,6 @@ func normalizeBatch(kvs []KV) []KV {
 	return out
 }
 
-func (s *skipList) Write(version uint64, kvs []KV) {
-	s.writeNormalizedBatch(version, normalizeBatch(kvs))
-}
-
 func (s *skipList) writeNormalizedBatch(version uint64, kvs []KV) {
 	for _, kv := range kvs {
 		n := &node{record: record{

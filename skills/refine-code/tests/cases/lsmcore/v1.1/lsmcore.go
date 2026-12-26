@@ -490,6 +490,7 @@ func (d *db) compact() {
 	}
 	updated, err := d.persist(levels)
 	if err != nil {
+		// Keep the previous snapshot and state; a later compaction retries.
 		return
 	}
 	if d.dir != "" {
@@ -632,6 +633,7 @@ func (d *db) persist(levels []level) ([]level, error) {
 	updated := append([]level(nil), levels...)
 	var created []*fileSortedList
 	cleanup := func() {
+		// Best-effort cleanup; leftovers are unreferenced and reclaimed on open.
 		for _, list := range created {
 			_ = os.Remove(list.path)
 		}
@@ -686,22 +688,25 @@ func (d *db) load(levelCount int) ([]level, uint64, error) {
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == manifestTempName {
+			// Stale temp manifests are discarded; recovery uses MANIFEST.
 			_ = os.Remove(filepath.Join(d.dir, name))
 			continue
 		}
 		if strings.HasPrefix(name, "list-") && strings.HasSuffix(name, ".dat") {
 			id, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimPrefix(name, "list-"), ".dat"), 10, 64)
-			if err == nil {
-				listIDs[name] = true
-				if id > maxID {
-					maxID = id
-				}
+			if err != nil {
+				return nil, 0, fmt.Errorf("lsmcore: invalid list file %q: %w", name, err)
+			}
+			listIDs[name] = true
+			if id > maxID {
+				maxID = id
 			}
 		}
 	}
 	d.nextFileID = maxID + 1
 	data, err := os.ReadFile(filepath.Join(d.dir, manifestName))
 	if errors.Is(err, os.ErrNotExist) {
+		// Best-effort cleanup; without a manifest no list file is referenced.
 		for name := range listIDs {
 			_ = os.Remove(filepath.Join(d.dir, name))
 		}
@@ -743,6 +748,7 @@ func (d *db) load(levelCount int) ([]level, uint64, error) {
 	}
 	for name := range listIDs {
 		if !referenced[name] {
+			// Best-effort cleanup; leftovers are reclaimed on the next open.
 			_ = os.Remove(filepath.Join(d.dir, name))
 		}
 	}
@@ -750,6 +756,7 @@ func (d *db) load(levelCount int) ([]level, uint64, error) {
 }
 
 func writeListFile(path string, records []record) error {
+	// On write failure the uncommitted list file is cleaned up best-effort.
 	file, err := os.Create(path)
 	if err != nil {
 		return err
@@ -776,15 +783,20 @@ func readListFile(path string) ([]record, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 	var records []record
 	if err := gob.NewDecoder(file).Decode(&records); err != nil {
+		// A read-only close cannot change the decode failure.
+		_ = file.Close()
+		return nil, err
+	}
+	if err := file.Close(); err != nil {
 		return nil, err
 	}
 	return records, nil
 }
 
 func writeManifest(dir string, manifest diskManifest) error {
+	// Pre-rename failures clean up the uncommitted temp manifest best-effort.
 	data, err := json.Marshal(manifest)
 	if err != nil {
 		return err
@@ -812,9 +824,13 @@ func writeManifest(dir string, manifest diskManifest) error {
 		_ = os.Remove(temp)
 		return err
 	}
-	if dirFile, err := os.Open(dir); err == nil {
-		_ = dirFile.Sync()
-		_ = dirFile.Close()
+	// The rename already committed the manifest; directory open, sync, and close
+	// failures are best-effort so callers keep the new manifest's files.
+	dirFile, err := os.Open(dir)
+	if err != nil {
+		return nil
 	}
+	_ = dirFile.Sync()
+	_ = dirFile.Close()
 	return nil
 }
