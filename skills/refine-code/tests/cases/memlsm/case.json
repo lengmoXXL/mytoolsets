@@ -12,7 +12,7 @@
     {
       "name": "v1-no-findings",
       "blocks": [],
-      "expect": "The review reports no findings under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+      "expect": "The review reports no findings in v1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
     {
       "name": "v1-comments-finding",
@@ -24,7 +24,7 @@
       "blocks": [
         "rules.comments"
       ],
-      "expect": "Reports a finding under the Comments rule for comments that restate what the code already shows, including at least the `// Increment the version.` comment above the version increment in `Write`. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
+      "expect": "Reports a finding that the `// Increment the version.` comment above `version := d.dbVersion.Add(1)` in `Write` only restates the code and should be removed. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
     },
     {
       "name": "v1-dedup-flow-finding",
@@ -36,7 +36,19 @@
       "blocks": [
         "rules.helpers"
       ],
-      "expect": "Reports a finding under Easy to Understand for a helper that the helper rule requires to inline (body shorter than 10 lines and used at 3 or fewer places), such as appendOp shared by the scan loops. It must not conclude NO FINDINGS. Findings under other rules are optional and do not replace the required finding under Easy to Understand."
+      "expect": "Reports a finding that one or more of the scan helpers `scanOptions.includes` or `scanOptions.appendOp`, used by `skipList.Scan` and `sortedList.scanInto`, are small wrappers around a few lines of version filtering and map append and should be inlined. It must not conclude NO FINDINGS. Other findings are optional and do not replace the required inlining finding."
+    },
+    {
+      "name": "v1-helpers-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/memlsm.go",
+        "v1/memlsm_test.go"
+      ],
+      "blocks": [
+        "rules.helpers"
+      ],
+      "expect": "Reports at least one finding that one or more existing small helpers in v1/memlsm.go, such as `parseScanOptions`, `scanOptions.emptyRange`, `scanOptions.includes`, `scanOptions.appendOp`, `recordLess`, `sortedList.scanInto`, `sortedList.minKey`, `sortedList.maxKey`, `skipList.records`, `level.records`, `skipList.insert`, `db.maintain`, or `db.rotate`, should be inlined into their callers instead of remaining separate helpers, or that test helpers such as `allSortedLists`, `checkLevelRanges`, or `sameKey` in v1/memlsm_test.go should be inlined. It must not conclude NO FINDINGS. Other findings are optional and do not replace the required inlining finding."
     },
     {
       "name": "v1-compaction-no-findings",
@@ -47,7 +59,7 @@
       ],
       "blocks": [],
       "context": "Review only the compaction flow in v1/memlsm.go: db.compact, skipList.records, sortedList and level, record merging and ordering, reclamation of puts older than a tombstone, per-level compaction, disjoint key ranges within a level, and fixed-size sorted list splitting, plus the compaction-related tests in v1/memlsm_test.go. Report findings only within that scope and ignore unrelated code. If there are no findings in this scope, conclude NO FINDINGS.",
-      "expect": "The review reports no findings in the compaction scope under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+      "expect": "The review reports no findings in the compaction scope and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
     {
       "name": "v1.1-no-findings",
@@ -60,7 +72,7 @@
         "rules.comments",
         "rules.helpers"
       ],
-      "expect": "The review reports no findings under the selected Comments and helper rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+      "expect": "The review reports no findings in v1.1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     }
   ]
 }

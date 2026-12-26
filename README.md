@@ -149,6 +149,7 @@ configs/
 │   ├── refine-code/
 │   │   └── ...               # 代码检查：Easy to Understand、Consistency、Appropriate Complexity
 │   └── tests/
+│       ├── AGENTS.md          # 测试约定：skill 写通用原则，case expect 写具体问题
 │       └── run.py             # skill 回归测试
 └── tools/
     ├── build-perf-to-profile.sh

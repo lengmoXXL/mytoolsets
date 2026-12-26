@@ -449,6 +449,8 @@ def main(workroot):
     ap.add_argument("--skill", choices=SKILL_RESOURCES, default="code-style",
                     help="skill under test; its cases live in skills/<skill>/tests/cases")
     ap.add_argument("--case", help="run cases whose id contains this substring")
+    ap.add_argument("--assert", dest="assert_filter",
+                    help="run asserts whose name contains this substring")
     ap.add_argument("--backend", choices=BACKENDS, default="pi",
                     help="review engine (default pi)")
     ap.add_argument("--model", help="review model; default per backend")
@@ -469,6 +471,12 @@ def main(workroot):
     tests = skill_dir / "tests"
     saved_results = Path(args.reeval).resolve() if args.reeval else None
     cases = load_cases(tests, args.case)
+    if args.assert_filter:
+        for c in cases:
+            c["asserts"] = [
+                a for a in c["asserts"] if args.assert_filter in a["name"]
+            ]
+        cases = [c for c in cases if c["asserts"]]
     if not cases:
         raise SystemExit("no matching cases")
     if saved_results:
