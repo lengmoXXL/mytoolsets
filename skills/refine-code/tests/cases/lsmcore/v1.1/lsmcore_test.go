@@ -1,4 +1,4 @@
-package memlsm
+package lsmcore
 
 import (
 	"fmt"

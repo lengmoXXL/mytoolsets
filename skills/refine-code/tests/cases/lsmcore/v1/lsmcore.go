@@ -16,7 +16,7 @@ const (
 	defaultCheckInterval    = 10 * time.Millisecond
 )
 
-var errClosed = errors.New("memlsm: db is closed")
+var errClosed = errors.New("lsmcore: db is closed")
 
 // OpType identifies a put or delete operation.
 type OpType uint8

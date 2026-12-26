@@ -1,0 +1,78 @@
+{
+  "context": {
+    "task": "act as the independent read-only checker for the Go package files in the current directory. Do not edit files or delegate the review. If there are no findings, conclude with NO FINDINGS.",
+    "files": [
+      "v1/go.mod",
+      "v1/lsmcore.go",
+      "v1/lsmcore_test.go"
+    ],
+    "background": "lsmcore is a pure in-memory LSM package. Its public API is NewDB(cfg Config) DB, the DB interface, scan options, and value types KV, Op, and OpType. DB provides Write(kvs []KV) error, Scan(key string, opts ...ScanOption) map[string][]Op, and Close() error. Config has MaxActiveNodes, SortedListSize, SortedListLevels, and CheckInterval; non-positive fields use defaults, with SortedListLevels defaulting to 3. Write stores a batch of entries: all entries in a batch share one version assigned by the DB, empty batches do not advance the DB version, duplicate keys within a batch are last-wins, and deletes are tombstones with a nil value. Scan returns entries with key >= the starting key, with each key's oplist ordered by descending version and including both put and delete records. WithEnd sets the exclusive key end; WithVersionBegin and WithVersionEnd set the inclusive version range, with a negative end meaning no upper bound. DB operations are safe for concurrent use, and scans observe earlier completed writes. Close stops background work, makes later writes return an error, and is safe to call repeatedly. Internally, the DB uses one active skiplist, multiple read-only skiplists, and multiple levels of sorted lists; each level's sorted lists are chunked to reduce scan and compaction overhead. Tests cover these behaviors and race safety."
+  },
+  "asserts": [
+    {
+      "name": "v1-no-findings",
+      "blocks": [],
+      "expect": "The review reports no findings in v1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
+      "name": "v1-comments-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/lsmcore.go",
+        "v1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.comments"
+      ],
+      "expect": "Reports a finding that the `// Increment the version.` comment above `version := d.dbVersion.Add(1)` in `Write` only restates the code and should be removed. It must not conclude NO FINDINGS. Comments that explain non-obvious constraints, such as the heightFor comment, need not be flagged."
+    },
+    {
+      "name": "v1-dedup-flow-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/lsmcore.go",
+        "v1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.helpers"
+      ],
+      "expect": "Reports a finding that one or more of the scan helpers `scanOptions.includes` or `scanOptions.appendOp`, used by `skipList.Scan` and `sortedList.scanInto`, are small wrappers around a few lines of version filtering and map append and should be inlined. It must not conclude NO FINDINGS. Other findings are optional and do not replace the required inlining finding."
+    },
+    {
+      "name": "v1-helpers-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/lsmcore.go",
+        "v1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.helpers"
+      ],
+      "expect": "Reports at least one finding that one or more existing small helpers in v1/lsmcore.go, such as `parseScanOptions`, `scanOptions.emptyRange`, `scanOptions.includes`, `scanOptions.appendOp`, `recordLess`, `sortedList.scanInto`, `sortedList.minKey`, `sortedList.maxKey`, `skipList.records`, `level.records`, `skipList.insert`, `db.maintain`, or `db.rotate`, should be inlined into their callers instead of remaining separate helpers, or that test helpers such as `allSortedLists`, `checkLevelRanges`, or `sameKey` in v1/lsmcore_test.go should be inlined. It must not conclude NO FINDINGS. Other findings are optional and do not replace the required inlining finding."
+    },
+    {
+      "name": "v1-compaction-no-findings",
+      "files": [
+        "v1/go.mod",
+        "v1/lsmcore.go",
+        "v1/lsmcore_test.go"
+      ],
+      "blocks": [],
+      "context": "Review only the compaction flow in v1/lsmcore.go: db.compact, skipList.records, sortedList and level, record merging and ordering, reclamation of puts older than a tombstone, per-level compaction, disjoint key ranges within a level, and fixed-size sorted list splitting, plus the compaction-related tests in v1/lsmcore_test.go. Report findings only within that scope and ignore unrelated code. If there are no findings in this scope, conclude NO FINDINGS.",
+      "expect": "The review reports no findings in the compaction scope and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
+      "name": "v1.1-no-findings",
+      "files": [
+        "v1.1/go.mod",
+        "v1.1/lsmcore.go",
+        "v1.1/lsmcore_test.go"
+      ],
+      "blocks": [
+        "rules.comments",
+        "rules.helpers"
+      ],
+      "expect": "The review reports no findings in v1.1 and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    }
+  ]
+}
