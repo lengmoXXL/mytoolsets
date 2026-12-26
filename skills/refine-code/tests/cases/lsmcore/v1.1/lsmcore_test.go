@@ -2,7 +2,10 @@ package lsmcore
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,7 +19,31 @@ func mustWrite(t *testing.T, d DB, kvs ...KV) {
 	}
 }
 
-func verifyBatchHistory(t *testing.T, source scanSource, writers, rounds, ownKeys, shared int) {
+type batchScanner interface {
+	Scan(start string, opts ...ScanOption) map[string][]Op
+}
+
+func (s *skipList) Scan(start string, opts ...ScanOption) map[string][]Op {
+	var o scanOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	res := make(map[string][]Op)
+	s.scanInto(res, start, o)
+	return res
+}
+
+func (l level) Scan(start string, opts ...ScanOption) map[string][]Op {
+	var o scanOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
+	res := make(map[string][]Op)
+	l.scanInto(res, start, o)
+	return res
+}
+
+func verifyBatchHistory(t *testing.T, source batchScanner, writers, rounds, ownKeys, shared int) {
 	t.Helper()
 	full := source.Scan("")
 	for w := 0; w < writers; w++ {
@@ -720,13 +747,13 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	for li, lvl := range st.levels {
 		for i := 1; i < len(lvl.lists); i++ {
 			prev, cur := lvl.lists[i-1], lvl.lists[i]
-			if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
-				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+			if prev.records()[len(prev.records())-1].Key >= cur.records()[0].Key {
+				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records()[len(prev.records())-1].Key, cur.records()[0].Key)
 			}
 		}
 	}
 
-	var lists []*sortedList
+	var lists []sortedList
 	for _, lvl := range st.levels {
 		lists = append(lists, lvl.lists...)
 	}
@@ -739,13 +766,13 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	var sawDelete bool
 	for li, lvl := range st.levels {
 		for i, list := range lvl.lists {
-			if len(list.records) == 0 || len(list.records) > 2 {
-				t.Fatalf("level %d sorted[%d] size = %d, want 1..2", li, i, len(list.records))
+			if len(list.records()) == 0 || len(list.records()) > 2 {
+				t.Fatalf("level %d sorted[%d] size = %d, want 1..2", li, i, len(list.records()))
 			}
-			if i < len(lvl.lists)-1 && len(list.records) != 2 {
-				t.Fatalf("level %d sorted[%d] size = %d, want fixed 2", li, i, len(list.records))
+			if i < len(lvl.lists)-1 && len(list.records()) != 2 {
+				t.Fatalf("level %d sorted[%d] size = %d, want fixed 2", li, i, len(list.records()))
 			}
-			for j, r := range list.records {
+			for j, r := range list.records() {
 				if r.Key == "k" {
 					if r.Type != OpDelete || r.Value != nil {
 						t.Fatalf("reclaimed k record = %#v", r)
@@ -753,7 +780,7 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 					sawDelete = true
 				}
 				if j > 0 {
-					prev := list.records[j-1]
+					prev := list.records()[j-1]
 					if prev.Key > r.Key || (prev.Key == r.Key && prev.Version <= r.Version) {
 						t.Fatalf("level %d sorted[%d] not ordered: %#v then %#v", li, i, prev, r)
 					}
@@ -786,21 +813,21 @@ func TestDBCompactionPrunesDeeperLevels(t *testing.T) {
 		SortedListLevels: 2,
 		CheckInterval:    time.Hour,
 	})
-	level0 := level{lists: []*sortedList{
-		{records: []record{
+	level0 := level{lists: []sortedList{
+		&memSortedList{data: []record{
 			{Key: "a", Op: Op{Version: 4, Type: OpDelete}},
 			{Key: "b", Op: Op{Version: 3, Type: OpPut, Value: 2}},
 		}},
-		{records: []record{
+		&memSortedList{data: []record{
 			{Key: "c", Op: Op{Version: 4, Type: OpPut, Value: 3}},
 			{Key: "d", Op: Op{Version: 4, Type: OpPut, Value: 4}},
 		}},
 	}}
-	level1 := level{lists: []*sortedList{
-		{records: []record{
+	level1 := level{lists: []sortedList{
+		&memSortedList{data: []record{
 			{Key: "a", Op: Op{Version: 1, Type: OpPut, Value: "v1"}},
 		}},
-		{records: []record{
+		&memSortedList{data: []record{
 			{Key: "c", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
 			{Key: "c", Op: Op{Version: 1, Type: OpPut, Value: "older"}},
 		}},
@@ -872,22 +899,22 @@ func TestDBCompactionPicksLeastOverlappingList(t *testing.T) {
 		SortedListLevels: 2,
 		CheckInterval:    time.Hour,
 	})
-	level0 := level{lists: []*sortedList{
-		{records: []record{
+	level0 := level{lists: []sortedList{
+		&memSortedList{data: []record{
 			{Key: "a", Op: Op{Version: 3, Type: OpPut, Value: 1}},
 			{Key: "b", Op: Op{Version: 3, Type: OpPut, Value: 2}},
 		}},
-		{records: []record{
+		&memSortedList{data: []record{
 			{Key: "c", Op: Op{Version: 3, Type: OpPut, Value: 3}},
 			{Key: "d", Op: Op{Version: 3, Type: OpPut, Value: 4}},
 		}},
 	}}
-	level1 := level{lists: []*sortedList{
-		{records: []record{
+	level1 := level{lists: []sortedList{
+		&memSortedList{data: []record{
 			{Key: "a", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
 			{Key: "a", Op: Op{Version: 1, Type: OpPut, Value: "old"}},
 		}},
-		{records: []record{
+		&memSortedList{data: []record{
 			{Key: "c", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
 		}},
 	}}
@@ -899,8 +926,8 @@ func TestDBCompactionPicksLeastOverlappingList(t *testing.T) {
 	})
 	impl.compact()
 	st = impl.state.Load()
-	if len(st.levels[0].lists) != 1 || len(st.levels[0].lists[0].records) != 2 ||
-		st.levels[0].lists[0].records[0].Key != "a" || st.levels[0].lists[0].records[1].Key != "b" {
+	if len(st.levels[0].lists) != 1 || len(st.levels[0].lists[0].records()) != 2 ||
+		st.levels[0].lists[0].records()[0].Key != "a" || st.levels[0].lists[0].records()[1].Key != "b" {
 		t.Fatalf("level 0 after compaction = %#v", st.levels[0].lists)
 	}
 	if got := st.levels[1].Scan("c", WithEnd("e")); !reflect.DeepEqual(got, map[string][]Op{
@@ -946,8 +973,8 @@ func TestDBSortedListLevelsConfig(t *testing.T) {
 	for li, lvl := range st.levels {
 		for i := 1; i < len(lvl.lists); i++ {
 			prev, cur := lvl.lists[i-1], lvl.lists[i]
-			if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
-				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+			if prev.records()[len(prev.records())-1].Key >= cur.records()[0].Key {
+				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records()[len(prev.records())-1].Key, cur.records()[0].Key)
 			}
 		}
 	}
@@ -1094,6 +1121,285 @@ func TestDBMergeAndVersionFilter(t *testing.T) {
 	}
 }
 
+func TestMemorySortedListsDoNotPersist(t *testing.T) {
+	impl, d := openTestDB(t, Config{
+		MaxActiveNodes: 1,
+		SortedListSize: 2,
+		CheckInterval:  time.Millisecond,
+	})
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: 1},
+		KV{Key: "b", Type: OpPut, Value: 2},
+	)
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d,
+		KV{Key: "c", Type: OpPut, Value: 3},
+		KV{Key: "d", Type: OpPut, Value: 4},
+	)
+	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readOnly) == 0
+	})
+	for _, lvl := range st.levels {
+		for _, list := range lvl.lists {
+			if _, ok := list.(*memSortedList); !ok {
+				t.Fatalf("sorted list = %T, want *memSortedList", list)
+			}
+		}
+	}
+}
+
+func TestFileSortedListsRecoverCompactedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{
+		MaxActiveNodes:   1,
+		SortedListSize:   2,
+		SortedListLevels: 2,
+		CheckInterval:    time.Millisecond,
+		Dir:              dir,
+	}
+	impl, d := openTestDB(t, cfg)
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: 1},
+		KV{Key: "b", Type: OpPut, Value: 2},
+	)
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d,
+		KV{Key: "c", Type: OpPut, Value: 3},
+		KV{Key: "d", Type: OpPut, Value: 4},
+	)
+	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readOnly) == 0
+	})
+	for _, lvl := range st.levels {
+		for _, list := range lvl.lists {
+			if _, ok := list.(*fileSortedList); !ok {
+				t.Fatalf("sorted list = %T, want *fileSortedList", list)
+			}
+		}
+	}
+	if ops := d.Scan("a")["a"]; !reflect.DeepEqual(ops, []Op{{Version: 1, Type: OpPut, Value: 1}}) {
+		t.Fatalf("scan a before close = %#v", ops)
+	}
+	d.Close()
+
+	reopened, d2 := openTestDB(t, Config{
+		SortedListSize: 2,
+		CheckInterval:  time.Hour,
+		Dir:            dir,
+	})
+	reopenedState := reopened.state.Load()
+	if len(reopenedState.levels) != defaultSortedListLevels {
+		t.Fatalf("reopened levels = %d, want %d", len(reopenedState.levels), defaultSortedListLevels)
+	}
+	if len(reopenedState.levels[0].lists) == 0 && len(reopenedState.levels[1].lists) == 0 {
+		t.Fatal("no sorted lists recovered")
+	}
+	if got := d2.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Version: 1, Type: OpPut, Value: 1}},
+		"b": {{Version: 1, Type: OpPut, Value: 2}},
+		"c": {{Version: 2, Type: OpPut, Value: 3}},
+		"d": {{Version: 2, Type: OpPut, Value: 4}},
+	}) {
+		t.Fatalf("recovered scan = %#v", got)
+	}
+	mustWrite(t, d2, KV{Key: "e", Type: OpPut, Value: 5})
+	if ops := d2.Scan("e")["e"]; len(ops) != 1 || ops[0].Version != 3 {
+		t.Fatalf("scan e after reopen = %#v", ops)
+	}
+	d2.Close()
+
+	reopened, d3 := openTestDB(t, Config{
+		SortedListSize:   2,
+		SortedListLevels: 1,
+		CheckInterval:    time.Hour,
+		Dir:              dir,
+	})
+	if got := len(reopened.state.Load().levels); got != 2 {
+		t.Fatalf("reopened levels = %d, want 2", got)
+	}
+	if got := d3.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Version: 1, Type: OpPut, Value: 1}},
+		"b": {{Version: 1, Type: OpPut, Value: 2}},
+		"c": {{Version: 2, Type: OpPut, Value: 3}},
+		"d": {{Version: 2, Type: OpPut, Value: 4}},
+	}) {
+		t.Fatalf("second recovered scan = %#v", got)
+	}
+	d3.Close()
+}
+
+func TestFileSortedListsReclaimObsoleteFiles(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{
+		MaxActiveNodes: 1,
+		SortedListSize: 2,
+		CheckInterval:  time.Millisecond,
+		Dir:            dir,
+	}
+	impl, d := openTestDB(t, cfg)
+	mustWrite(t, d,
+		KV{Key: "a", Type: OpPut, Value: 1},
+		KV{Key: "b", Type: OpPut, Value: 2},
+	)
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d,
+		KV{Key: "c", Type: OpPut, Value: 3},
+		KV{Key: "d", Type: OpPut, Value: 4},
+	)
+	waitForState(t, impl, "first compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readOnly) == 0
+	})
+	mustWrite(t, d,
+		KV{Key: "e", Type: OpPut, Value: 5},
+		KV{Key: "f", Type: OpPut, Value: 6},
+	)
+	waitForState(t, impl, "second rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d,
+		KV{Key: "g", Type: OpPut, Value: 7},
+		KV{Key: "h", Type: OpPut, Value: 8},
+	)
+	waitForState(t, impl, "second compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readOnly) == 0
+	})
+
+	expected := make(map[string]bool)
+	for _, lvl := range impl.state.Load().levels {
+		for _, list := range lvl.lists {
+			file, ok := list.(*fileSortedList)
+			if !ok {
+				t.Fatalf("sorted list = %T, want *fileSortedList", list)
+			}
+			expected[filepath.Base(file.path)] = true
+		}
+	}
+	if len(expected) == 0 {
+		t.Fatal("no active list files")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual := make(map[string]bool)
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, "list-") && strings.HasSuffix(name, ".dat") {
+			actual[name] = true
+		}
+	}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("disk list files = %#v, want %#v", actual, expected)
+	}
+
+	orphan := filepath.Join(dir, "list-999999.dat")
+	if err := os.WriteFile(orphan, []byte("orphan"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	temp := filepath.Join(dir, manifestTempName)
+	if err := os.WriteFile(temp, []byte("partial"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+
+	_, d2 := openTestDB(t, Config{
+		SortedListSize: 2,
+		CheckInterval:  time.Hour,
+		Dir:            dir,
+	})
+	for _, path := range []string{orphan, temp} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists after reopen: %v", path, err)
+		}
+	}
+	full := d2.Scan("")
+	if len(full) != 8 {
+		t.Fatalf("recovered keys = %d, want 8", len(full))
+	}
+	if ops := full["h"]; !reflect.DeepEqual(ops, []Op{{Version: 4, Type: OpPut, Value: 8}}) {
+		t.Fatalf("recovered h = %#v", ops)
+	}
+}
+
+func TestFileModeValueTypesAndValidation(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{
+		MaxActiveNodes: 1,
+		SortedListSize: 16,
+		CheckInterval:  time.Millisecond,
+		Dir:            dir,
+	}
+	impl, d := openTestDB(t, cfg)
+	type namedInt int
+	for _, bad := range []interface{}{namedInt(1), []int{1}, map[string]int{"x": 1}, struct{}{}} {
+		if err := d.Write([]KV{{Key: "bad", Type: OpPut, Value: bad}}); err == nil {
+			t.Fatalf("write with %T succeeded", bad)
+		}
+	}
+	if got := d.Scan("bad"); len(got) != 0 {
+		t.Fatalf("scan bad = %#v", got)
+	}
+	mustWrite(t, d,
+		KV{Key: "bool", Type: OpPut, Value: true},
+		KV{Key: "int", Type: OpPut, Value: -7},
+		KV{Key: "uintptr", Type: OpPut, Value: uintptr(9)},
+		KV{Key: "float", Type: OpPut, Value: 3.5},
+		KV{Key: "complex", Type: OpPut, Value: complex(1, 2)},
+		KV{Key: "string", Type: OpPut, Value: "v"},
+		KV{Key: "bytes", Type: OpPut, Value: []byte{1, 2}},
+		KV{Key: "nil", Type: OpPut, Value: nil},
+		KV{Key: "deleted", Type: OpDelete, Value: map[string]int{"ignored": 1}},
+		KV{Key: "override", Type: OpPut, Value: map[string]int{"ignored": 1}},
+		KV{Key: "override", Type: OpPut, Value: 11},
+	)
+	if ops := d.Scan("bool")["bool"]; len(ops) != 1 || ops[0].Version != 1 {
+		t.Fatalf("bool before compaction = %#v", ops)
+	}
+	waitForState(t, impl, "first rotate", func(st *dbState) bool {
+		return len(st.readOnly) == 1
+	})
+	mustWrite(t, d, KV{Key: "z", Type: OpPut, Value: "z"})
+	waitForState(t, impl, "compaction", func(st *dbState) bool {
+		return hasSortedLists(st) && len(st.readOnly) == 0
+	})
+	d.Close()
+
+	_, d2 := openTestDB(t, Config{
+		SortedListSize: 16,
+		CheckInterval:  time.Hour,
+		Dir:            dir,
+	})
+	want := map[string]Op{
+		"bool":     {Version: 1, Type: OpPut, Value: true},
+		"int":      {Version: 1, Type: OpPut, Value: -7},
+		"uintptr":  {Version: 1, Type: OpPut, Value: uintptr(9)},
+		"float":    {Version: 1, Type: OpPut, Value: 3.5},
+		"complex":  {Version: 1, Type: OpPut, Value: complex(1, 2)},
+		"string":   {Version: 1, Type: OpPut, Value: "v"},
+		"bytes":    {Version: 1, Type: OpPut, Value: []byte{1, 2}},
+		"nil":      {Version: 1, Type: OpPut, Value: nil},
+		"deleted":  {Version: 1, Type: OpDelete, Value: nil},
+		"override": {Version: 1, Type: OpPut, Value: 11},
+		"z":        {Version: 2, Type: OpPut, Value: "z"},
+	}
+	got := d2.Scan("")
+	if len(got) != len(want) {
+		t.Fatalf("recovered keys = %d, want %d: %#v", len(got), len(want), got)
+	}
+	for k, wantOp := range want {
+		if ops := got[k]; len(ops) != 1 || !reflect.DeepEqual(ops[0], wantOp) {
+			t.Fatalf("recovered %q = %#v, want %#v", k, ops, wantOp)
+		}
+	}
+	d2.Close()
+}
+
 func TestDBClose(t *testing.T) {
 	d := NewDB(Config{})
 	if err := d.Close(); err != nil {
@@ -1216,29 +1522,29 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 			for li, lvl := range st.levels {
 				for i := 1; i < len(lvl.lists); i++ {
 					prev, cur := lvl.lists[i-1], lvl.lists[i]
-					if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
-						t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+					if prev.records()[len(prev.records())-1].Key >= cur.records()[0].Key {
+						t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records()[len(prev.records())-1].Key, cur.records()[0].Key)
 					}
 				}
 			}
-			var all []*sortedList
+			var all []sortedList
 			for _, lvl := range st.levels {
 				all = append(all, lvl.lists...)
 			}
 			for _, list := range all {
-				if len(list.records) == 0 {
-					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records), impl.sortedListSize)
+				if len(list.records()) == 0 {
+					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records()), impl.sortedListSize)
 				}
-				if len(list.records) > impl.sortedListSize {
+				if len(list.records()) > impl.sortedListSize {
 					same := true
-					for _, r := range list.records[1:] {
-						if r.Key != list.records[0].Key {
+					for _, r := range list.records()[1:] {
+						if r.Key != list.records()[0].Key {
 							same = false
 							break
 						}
 					}
 					if !same {
-						t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records), impl.sortedListSize)
+						t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(list.records()), impl.sortedListSize)
 					}
 				}
 			}
