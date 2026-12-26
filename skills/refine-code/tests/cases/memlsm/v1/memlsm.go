@@ -78,7 +78,7 @@ type DB interface {
 	Close() error
 }
 
-// Config configures NewDB; zero-valued fields use defaults.
+// Config configures NewDB; non-positive fields use defaults.
 type Config struct {
 	MaxActiveNodes   int
 	SortedListSize   int
@@ -294,14 +294,6 @@ func (l level) Scan(start string, opts ...ScanOption) map[string][]Op {
 	return res
 }
 
-func (l level) records() []record {
-	var records []record
-	for _, list := range l.lists {
-		records = append(records, list.records...)
-	}
-	return records
-}
-
 type scanSource interface {
 	Scan(start string, opts ...ScanOption) map[string][]Op
 }
@@ -442,7 +434,7 @@ func (d *db) rotate() {
 
 func (d *db) compact() {
 	st := d.state.Load()
-	// Wait for a second read-only skiplist, then compact all of them.
+	// Compact once two read-only skiplists are available and no write is in flight.
 	if len(st.readOnly) <= 1 || d.writers.Load() != 0 {
 		return
 	}
@@ -451,37 +443,106 @@ func (d *db) compact() {
 		incoming = append(incoming, skipList.records()...)
 	}
 	levels := append([]level(nil), st.levels...)
-	for i := range levels {
-		records := compactRecords(append(incoming, levels[i].records()...))
-		levelBudget := d.sortedListSize << i
-		if i < len(levels)-1 && len(records) > levelBudget {
-			levels[i] = level{}
-			incoming = records
-			continue
-		}
-		levels[i] = d.makeLevel(records)
-		// Tombstone cutoffs also prune older records in deeper levels.
-		cutoff := make(map[string]uint64)
-		for _, r := range records {
-			if r.Type == OpDelete && r.Version > cutoff[r.Key] {
-				cutoff[r.Key] = r.Version
+	if len(incoming) > 0 {
+		records := compactRecords(incoming)
+		levels[0] = level{lists: d.mergeLists(levels[0].lists, &sortedList{records: records})}
+	}
+	for i := 0; i+1 < len(levels); i++ {
+		budget := d.sortedListSize << i
+		for {
+			total := 0
+			for _, list := range levels[i].lists {
+				total += len(list.records)
 			}
-		}
-		for j := i + 1; j < len(levels) && len(cutoff) > 0; j++ {
-			var kept []record
-			for _, r := range levels[j].records() {
-				if r.Version >= cutoff[r.Key] {
-					kept = append(kept, r)
-				}
+			if total <= budget || len(levels[i].lists) == 0 {
+				break
 			}
-			levels[j] = d.makeLevel(kept)
+			picked := d.pickList(levels[i], levels[i+1])
+			selected := levels[i].lists[picked]
+			remaining := make([]*sortedList, 0, len(levels[i].lists)-1)
+			remaining = append(remaining, levels[i].lists[:picked]...)
+			remaining = append(remaining, levels[i].lists[picked+1:]...)
+			levels[i] = level{lists: remaining}
+			levels[i+1] = level{lists: d.mergeLists(levels[i+1].lists, selected)}
 		}
-		break
 	}
 	d.state.Store(&dbState{
 		active: st.active,
 		levels: levels,
 	})
+}
+
+func (d *db) mergeLists(next []*sortedList, incoming *sortedList) []*sortedList {
+	smallest := incoming.minKey()
+	largest := incoming.maxKey()
+	lo := sort.Search(len(next), func(i int) bool {
+		return next[i].maxKey() >= smallest
+	})
+	hi := lo
+	for hi < len(next) && next[hi].minKey() <= largest {
+		hi++
+	}
+	combined := make([]*sortedList, 0, 1+hi-lo)
+	combined = append(combined, incoming)
+	combined = append(combined, next[lo:hi]...)
+	outputs := d.compactLists(combined)
+	result := make([]*sortedList, 0, len(next)-(hi-lo)+len(outputs))
+	result = append(result, next[:lo]...)
+	result = append(result, outputs...)
+	result = append(result, next[hi:]...)
+	return result
+}
+
+func (d *db) compactLists(lists []*sortedList) []*sortedList {
+	var records []record
+	for _, list := range lists {
+		records = append(records, list.records...)
+	}
+	records = compactRecords(records)
+	result := make([]*sortedList, 0, (len(records)+d.sortedListSize-1)/d.sortedListSize)
+	for len(records) > 0 {
+		end := 0
+		for end < len(records) {
+			key := records[end].Key
+			keyEnd := end + 1
+			for keyEnd < len(records) && records[keyEnd].Key == key {
+				keyEnd++
+			}
+			if end > 0 && keyEnd > d.sortedListSize {
+				break
+			}
+			end = keyEnd
+		}
+		result = append(result, &sortedList{records: append([]record(nil), records[:end]...)})
+		records = records[end:]
+	}
+	return result
+}
+
+func (d *db) pickList(current level, next level) int {
+	best := 0
+	bestOverlap, bestOwn := 0, 1
+	for i, list := range current.lists {
+		smallest := list.minKey()
+		largest := list.maxKey()
+		overlap := 0
+		for _, nextList := range next.lists {
+			lo := sort.Search(len(nextList.records), func(j int) bool {
+				return nextList.records[j].Key >= smallest
+			})
+			hi := sort.Search(len(nextList.records), func(j int) bool {
+				return nextList.records[j].Key > largest
+			})
+			overlap += hi - lo
+		}
+		own := len(list.records)
+		if i == 0 || overlap*bestOwn < bestOverlap*own {
+			best = i
+			bestOverlap = overlap
+			bestOwn = own
+		}
+	}
+	return best
 }
 
 // compactRecords drops versions older than each key's newest tombstone.
@@ -505,25 +566,4 @@ func compactRecords(records []record) []record {
 		}
 	}
 	return kept
-}
-
-func (d *db) makeLevel(records []record) level {
-	lists := make([]*sortedList, 0, (len(records)+d.sortedListSize-1)/d.sortedListSize)
-	for len(records) > 0 {
-		end := 0
-		for end < len(records) {
-			key := records[end].Key
-			keyEnd := end + 1
-			for keyEnd < len(records) && records[keyEnd].Key == key {
-				keyEnd++
-			}
-			if end > 0 && keyEnd > d.sortedListSize {
-				break
-			}
-			end = keyEnd
-		}
-		lists = append(lists, &sortedList{records: append([]record(nil), records[:end]...)})
-		records = records[end:]
-	}
-	return level{lists: lists}
 }

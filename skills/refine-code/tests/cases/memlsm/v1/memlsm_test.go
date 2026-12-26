@@ -745,28 +745,30 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	if len(lists) != 3 {
 		t.Fatalf("sorted list count = %d, want 3", len(lists))
 	}
-	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 0 || len(st.levels[2].lists) != 3 {
-		t.Fatalf("level list counts = %d/%d/%d, want 0/0/3", len(st.levels[0].lists), len(st.levels[1].lists), len(st.levels[2].lists))
+	if len(st.levels[0].lists) != 1 || len(st.levels[1].lists) != 2 || len(st.levels[2].lists) != 0 {
+		t.Fatalf("level list counts = %d/%d/%d, want 1/2/0", len(st.levels[0].lists), len(st.levels[1].lists), len(st.levels[2].lists))
 	}
 	var sawDelete bool
-	for i, list := range lists {
-		if len(list.records) == 0 || len(list.records) > 2 {
-			t.Fatalf("sorted[%d] size = %d, want 1..2", i, len(list.records))
-		}
-		if i < len(lists)-1 && len(list.records) != 2 {
-			t.Fatalf("sorted[%d] size = %d, want fixed 2", i, len(list.records))
-		}
-		for j, r := range list.records {
-			if r.Key == "k" {
-				if r.Type != OpDelete || r.Value != nil {
-					t.Fatalf("reclaimed k record = %#v", r)
-				}
-				sawDelete = true
+	for li, lvl := range st.levels {
+		for i, list := range lvl.lists {
+			if len(list.records) == 0 || len(list.records) > 2 {
+				t.Fatalf("level %d sorted[%d] size = %d, want 1..2", li, i, len(list.records))
 			}
-			if j > 0 {
-				prev := list.records[j-1]
-				if prev.Key > r.Key || (prev.Key == r.Key && prev.Version <= r.Version) {
-					t.Fatalf("sorted[%d] not ordered: %#v then %#v", i, prev, r)
+			if i < len(lvl.lists)-1 && len(list.records) != 2 {
+				t.Fatalf("level %d sorted[%d] size = %d, want fixed 2", li, i, len(list.records))
+			}
+			for j, r := range list.records {
+				if r.Key == "k" {
+					if r.Type != OpDelete || r.Value != nil {
+						t.Fatalf("reclaimed k record = %#v", r)
+					}
+					sawDelete = true
+				}
+				if j > 0 {
+					prev := list.records[j-1]
+					if prev.Key > r.Key || (prev.Key == r.Key && prev.Version <= r.Version) {
+						t.Fatalf("level %d sorted[%d] not ordered: %#v then %#v", li, i, prev, r)
+					}
 				}
 			}
 		}
@@ -792,62 +794,59 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 
 func TestDBCompactionPrunesDeeperLevels(t *testing.T) {
 	impl, d := openTestDB(t, Config{
-		MaxActiveNodes: 1,
-		SortedListSize: 2,
-		CheckInterval:  time.Millisecond,
+		SortedListSize:   2,
+		SortedListLevels: 2,
+		CheckInterval:    time.Hour,
 	})
-	mustWrite(t, d,
-		KV{Key: "k", Type: OpPut, Value: "v1"},
-		KV{Key: "a", Type: OpPut, Value: 1},
-	)
-	waitForState(t, impl, "first rotate", func(st *dbState) bool {
-		return len(st.readOnly) == 1
+	level0 := level{lists: []*sortedList{
+		{records: []record{
+			{Key: "a", Op: Op{Version: 4, Type: OpDelete}},
+			{Key: "b", Op: Op{Version: 3, Type: OpPut, Value: 2}},
+		}},
+		{records: []record{
+			{Key: "c", Op: Op{Version: 4, Type: OpPut, Value: 3}},
+			{Key: "d", Op: Op{Version: 4, Type: OpPut, Value: 4}},
+		}},
+	}}
+	level1 := level{lists: []*sortedList{
+		{records: []record{
+			{Key: "a", Op: Op{Version: 1, Type: OpPut, Value: "v1"}},
+		}},
+		{records: []record{
+			{Key: "c", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
+			{Key: "c", Op: Op{Version: 1, Type: OpPut, Value: "older"}},
+		}},
+	}}
+	st := impl.state.Load()
+	impl.state.Store(&dbState{
+		active:   st.active,
+		readOnly: []*skipList{newSkipList(), newSkipList()},
+		levels:   []level{level0, level1},
 	})
-	mustWrite(t, d,
-		KV{Key: "b", Type: OpPut, Value: 2},
-		KV{Key: "c", Type: OpPut, Value: 3},
-	)
-	waitForState(t, impl, "level 1 placement", func(st *dbState) bool {
-		return len(st.readOnly) == 0 && len(st.levels[0].lists) == 0 && len(st.levels[1].lists) > 0
-	})
-	mustWrite(t, d, KV{Key: "k", Type: OpDelete})
-	waitForState(t, impl, "second rotate", func(st *dbState) bool {
-		return len(st.readOnly) == 1
-	})
-	mustWrite(t, d, KV{Key: "k", Type: OpDelete})
-	st := waitForState(t, impl, "upper level compaction", func(st *dbState) bool {
-		return len(st.readOnly) == 0 && len(st.levels[0].lists) > 0
-	})
-	checkLevelRanges(t, st)
-	for _, lvl := range st.levels {
-		for _, list := range lvl.lists {
-			if len(list.records) == 0 || len(list.records) > 2 {
-				t.Fatalf("sorted list size = %d, want 1..2", len(list.records))
-			}
-		}
+	impl.compact()
+	st = impl.state.Load()
+	if len(st.levels[0].lists) != 1 || len(st.levels[1].lists) == 0 {
+		t.Fatalf("level list counts = %d/%d", len(st.levels[0].lists), len(st.levels[1].lists))
 	}
-	for _, list := range st.levels[1].lists {
-		for _, r := range list.records {
-			if r.Key == "k" {
-				t.Fatalf("deeper level kept reclaimed k record: %#v", r)
-			}
-		}
+	if got := d.Scan("a", WithEnd("b"), WithVersionEnd(1)); len(got) != 0 {
+		t.Fatalf("reclaimed deeper a still visible: %#v", got)
 	}
-	if got := d.Scan("k", WithVersionEnd(1)); len(got) != 0 {
-		t.Fatalf("reclaimed deeper k still visible: %#v", got)
-	}
-	if got := d.Scan("k"); !reflect.DeepEqual(got, map[string][]Op{
-		"k": {{Version: 4, Type: OpDelete, Value: nil}},
+	if got := d.Scan("a", WithEnd("b")); !reflect.DeepEqual(got, map[string][]Op{
+		"a": {{Version: 4, Type: OpDelete, Value: nil}},
 	}) {
-		t.Fatalf("scan k after cross-level compaction = %#v", got)
+		t.Fatalf("scan a after compaction = %#v", got)
 	}
 	if got := d.Scan(""); !reflect.DeepEqual(got, map[string][]Op{
-		"a": {{Version: 1, Type: OpPut, Value: 1}},
-		"b": {{Version: 2, Type: OpPut, Value: 2}},
-		"c": {{Version: 2, Type: OpPut, Value: 3}},
-		"k": {{Version: 4, Type: OpDelete, Value: nil}},
+		"a": {{Version: 4, Type: OpDelete, Value: nil}},
+		"b": {{Version: 3, Type: OpPut, Value: 2}},
+		"c": {
+			{Version: 4, Type: OpPut, Value: 3},
+			{Version: 2, Type: OpPut, Value: "old"},
+			{Version: 1, Type: OpPut, Value: "older"},
+		},
+		"d": {{Version: 4, Type: OpPut, Value: 4}},
 	}) {
-		t.Fatalf("full scan after cross-level compaction = %#v", got)
+		t.Fatalf("full scan after compaction = %#v", got)
 	}
 }
 
@@ -876,6 +875,54 @@ func TestDBCompactionKeepsPutNewerThanTombstone(t *testing.T) {
 		},
 	}) {
 		t.Fatalf("scan k after compaction = %#v", got)
+	}
+}
+
+func TestDBCompactionPicksLeastOverlappingList(t *testing.T) {
+	impl, _ := openTestDB(t, Config{
+		SortedListSize:   2,
+		SortedListLevels: 2,
+		CheckInterval:    time.Hour,
+	})
+	level0 := level{lists: []*sortedList{
+		{records: []record{
+			{Key: "a", Op: Op{Version: 3, Type: OpPut, Value: 1}},
+			{Key: "b", Op: Op{Version: 3, Type: OpPut, Value: 2}},
+		}},
+		{records: []record{
+			{Key: "c", Op: Op{Version: 3, Type: OpPut, Value: 3}},
+			{Key: "d", Op: Op{Version: 3, Type: OpPut, Value: 4}},
+		}},
+	}}
+	level1 := level{lists: []*sortedList{
+		{records: []record{
+			{Key: "a", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
+			{Key: "a", Op: Op{Version: 1, Type: OpPut, Value: "old"}},
+		}},
+		{records: []record{
+			{Key: "c", Op: Op{Version: 2, Type: OpPut, Value: "old"}},
+		}},
+	}}
+	st := impl.state.Load()
+	impl.state.Store(&dbState{
+		active:   st.active,
+		readOnly: []*skipList{newSkipList(), newSkipList()},
+		levels:   []level{level0, level1},
+	})
+	impl.compact()
+	st = impl.state.Load()
+	if len(st.levels[0].lists) != 1 || len(st.levels[0].lists[0].records) != 2 ||
+		st.levels[0].lists[0].records[0].Key != "a" || st.levels[0].lists[0].records[1].Key != "b" {
+		t.Fatalf("level 0 after compaction = %#v", st.levels[0].lists)
+	}
+	if got := st.levels[1].Scan("c", WithEnd("e")); !reflect.DeepEqual(got, map[string][]Op{
+		"c": {
+			{Version: 3, Type: OpPut, Value: 3},
+			{Version: 2, Type: OpPut, Value: "old"},
+		},
+		"d": {{Version: 3, Type: OpPut, Value: 4}},
+	}) {
+		t.Fatalf("level 1 range scan = %#v", got)
 	}
 }
 
@@ -909,14 +956,20 @@ func TestDBSortedListLevelsConfig(t *testing.T) {
 		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
 	checkLevelRanges(t, st)
-	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 2 {
-		t.Fatalf("level list counts = %d/%d, want 0/2", len(st.levels[0].lists), len(st.levels[1].lists))
+	if len(st.levels[0].lists) != 1 || len(st.levels[1].lists) != 1 {
+		t.Fatalf("level list counts = %d/%d, want 1/1", len(st.levels[0].lists), len(st.levels[1].lists))
 	}
 	if got := st.levels[1].Scan("a", WithEnd("c")); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 1, Type: OpPut, Value: 1}},
 		"b": {{Version: 1, Type: OpPut, Value: 2}},
 	}) {
 		t.Fatalf("level 1 range scan = %#v", got)
+	}
+	if got := st.levels[0].Scan("c", WithEnd("e")); !reflect.DeepEqual(got, map[string][]Op{
+		"c": {{Version: 2, Type: OpPut, Value: 3}},
+		"d": {{Version: 2, Type: OpPut, Value: 4}},
+	}) {
+		t.Fatalf("level 0 range scan = %#v", got)
 	}
 	if got := d.Scan(""); len(got) != 4 {
 		t.Fatalf("scan after level compaction = %#v", got)
