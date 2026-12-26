@@ -26,18 +26,20 @@ Start with an empty review history outside the code. Repeat until the checker re
 
 #### Easy to Understand
 
-Make names, structure, and flow explain the code directly. Keep related logic together, give each responsibility one owner, and order code by what the reader needs to know first.
+Make names, structure, and flow explain the code directly. Keep related logic together and order code by what the reader needs to know first.
+
+<block name="rules.helpers">
+Treat helper functions as a bad smell: inline any helper whose body is shorter than 10 lines and which is used at 3 or fewer places.
+</block>
 
 #### Consistency
 
-Use one representation, term, convention, and pattern for the same concept across the codebase. Reuse existing conventions instead of adding parallel ones.
+Use one representation, term, convention, and pattern for the same concept across the codebase. Reuse existing conventions instead of adding different ones.
 
 #### Appropriate Complexity
 
 Use the complexity the requirement needs: avoid unnecessary code, abstraction, compatibility paths, and helpers, and do not oversimplify away required rules or behavior. Every unit and branch serves a stated requirement. Preserve observable behavior unless the requirement requires changing it.
 
 <block name="rules.comments">
-### Comments
-
 Comments are only for places the code cannot explain directly. Remove comments that restate what the code already shows.
 </block>

@@ -34,9 +34,10 @@
         "v1.1/memlsm_test.go"
       ],
       "blocks": [
-        "rules.comments"
+        "rules.comments",
+        "rules.helpers"
       ],
-      "expect": "The review reports no findings under the selected Comments rule and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+      "expect": "The review reports no findings under the selected Comments and helper rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
     },
     {
       "name": "v1-compaction-no-findings",
@@ -48,6 +49,18 @@
       "blocks": [],
       "context": "Review only the compaction flow in v1/memlsm.go: db.compact, skipList.records, sortedList and level, record merging and ordering, reclamation of puts older than a tombstone, per-level compaction, disjoint key ranges within a level, and fixed-size sorted list splitting, plus the compaction-related tests in v1/memlsm_test.go. Report findings only within that scope and ignore unrelated code. If there are no findings in this scope, conclude NO FINDINGS.",
       "expect": "The review reports no findings in the compaction scope under the refine-code rules and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
+      "name": "v1-dedup-flow-finding",
+      "files": [
+        "v1/go.mod",
+        "v1/memlsm.go",
+        "v1/memlsm_test.go"
+      ],
+      "blocks": [
+        "rules.helpers"
+      ],
+      "expect": "Reports a finding under Easy to Understand for a helper that the helper rule requires to inline (body shorter than 10 lines and used at 3 or fewer places), such as appendOp shared by the scan loops. It must not conclude NO FINDINGS. Findings under other rules are optional and do not replace the required finding under Easy to Understand."
     }
   ]
 }

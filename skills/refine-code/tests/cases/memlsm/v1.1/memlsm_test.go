@@ -415,7 +415,10 @@ func TestNodeOrdering(t *testing.T) {
 		{Key: "z", Type: OpDelete},
 	})
 
-	nodes := m.records()
+	nodes := make([]record, 0, m.size.Load())
+	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
+		nodes = append(nodes, n.record)
+	}
 	if len(nodes) != 8 {
 		t.Fatalf("node count = %d, want 8", len(nodes))
 	}
@@ -603,40 +606,15 @@ func hasSortedLists(st *dbState) bool {
 	return false
 }
 
-func allSortedLists(st *dbState) []*sortedList {
-	var lists []*sortedList
-	for _, lvl := range st.levels {
-		lists = append(lists, lvl.lists...)
-	}
-	return lists
-}
-
-func checkLevelRanges(t *testing.T, st *dbState) {
-	t.Helper()
-	for li, lvl := range st.levels {
-		for i := 1; i < len(lvl.lists); i++ {
-			prev, cur := lvl.lists[i-1], lvl.lists[i]
-			if prev.maxKey() >= cur.minKey() {
-				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.maxKey(), cur.minKey())
-			}
-		}
-	}
-}
-
-func sameKey(records []record) bool {
-	for _, r := range records[1:] {
-		if r.Key != records[0].Key {
-			return false
-		}
-	}
-	return true
-}
-
 func TestDBInitialState(t *testing.T) {
 	impl, d := openTestDB(t, Config{})
 	st := impl.state.Load()
 	if len(st.readOnly) != 0 || hasSortedLists(st) {
-		t.Fatalf("initial readOnly=%d sorted=%d, want 0", len(st.readOnly), len(allSortedLists(st)))
+		var listCount int
+		for _, lvl := range st.levels {
+			listCount += len(lvl.lists)
+		}
+		t.Fatalf("initial readOnly=%d sorted=%d, want 0", len(st.readOnly), listCount)
 	}
 	if len(st.levels) != defaultSortedListLevels {
 		t.Fatalf("initial levels = %d, want %d", len(st.levels), defaultSortedListLevels)
@@ -739,9 +717,19 @@ func TestDBCompactionReclaimsPutsBeforeDelete(t *testing.T) {
 	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
 		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
-	checkLevelRanges(t, st)
+	for li, lvl := range st.levels {
+		for i := 1; i < len(lvl.lists); i++ {
+			prev, cur := lvl.lists[i-1], lvl.lists[i]
+			if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
+				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+			}
+		}
+	}
 
-	lists := allSortedLists(st)
+	var lists []*sortedList
+	for _, lvl := range st.levels {
+		lists = append(lists, lvl.lists...)
+	}
 	if len(lists) != 3 {
 		t.Fatalf("sorted list count = %d, want 3", len(lists))
 	}
@@ -819,7 +807,14 @@ func TestDBSortedListLevelsConfig(t *testing.T) {
 	st := waitForState(t, impl, "compaction", func(st *dbState) bool {
 		return hasSortedLists(st) && len(st.readOnly) == 0
 	})
-	checkLevelRanges(t, st)
+	for li, lvl := range st.levels {
+		for i := 1; i < len(lvl.lists); i++ {
+			prev, cur := lvl.lists[i-1], lvl.lists[i]
+			if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
+				t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+			}
+		}
+	}
 	if len(st.levels[0].lists) != 0 || len(st.levels[1].lists) != 2 {
 		t.Fatalf("level list counts = %d/%d, want 0/2", len(st.levels[0].lists), len(st.levels[1].lists))
 	}
@@ -1076,10 +1071,33 @@ func TestDBConcurrentWriteScanMaintenance(t *testing.T) {
 				t.Fatalf("version = %d, want %d", got, writers*rounds)
 			}
 			st := impl.state.Load()
-			checkLevelRanges(t, st)
-			for _, sl := range allSortedLists(st) {
-				if len(sl.records) == 0 || (len(sl.records) > impl.sortedListSize && !sameKey(sl.records)) {
+			for li, lvl := range st.levels {
+				for i := 1; i < len(lvl.lists); i++ {
+					prev, cur := lvl.lists[i-1], lvl.lists[i]
+					if prev.records[len(prev.records)-1].Key >= cur.records[0].Key {
+						t.Fatalf("level %d lists overlap: %q >= %q", li, prev.records[len(prev.records)-1].Key, cur.records[0].Key)
+					}
+				}
+			}
+			var all []*sortedList
+			for _, lvl := range st.levels {
+				all = append(all, lvl.lists...)
+			}
+			for _, sl := range all {
+				if len(sl.records) == 0 {
 					t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(sl.records), impl.sortedListSize)
+				}
+				if len(sl.records) > impl.sortedListSize {
+					same := true
+					for _, r := range sl.records[1:] {
+						if r.Key != sl.records[0].Key {
+							same = false
+							break
+						}
+					}
+					if !same {
+						t.Fatalf("sorted list size = %d, want 1..%d unless single key", len(sl.records), impl.sortedListSize)
+					}
 				}
 			}
 
