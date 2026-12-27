@@ -16,7 +16,7 @@ Packages:
                   lua-lsp clice starpls typos-lsp(typos) rust java(jdk) kotlin-lsp sarasa aurulent droid zmux tldr
                   opencode(opencode2)
   GitHub asset    rime-ice
-  npm             pi-agent(pi) pnpm playwright typescript-lsp
+  npm             pi-agent(pi) pnpm playwright qodercli typescript-lsp
                   bash-lsp pyright
   crates.io       tree-sitter
   其他            go gopls node zig
@@ -52,6 +52,7 @@ entry() {
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
+        qodercli) echo "npm @qoder-ai/qodercli" ;;
         opencode | opencode2) echo "gh anomalyco/opencode" ;;
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
@@ -72,7 +73,7 @@ entry() {
 }
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
-typos-lsp rust java kotlin-lsp pi-agent pnpm opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
+typos-lsp rust java kotlin-lsp pi-agent pnpm qodercli opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
 go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice"
 
 latest() {
