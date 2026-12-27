@@ -29,7 +29,7 @@ Start with an empty review history outside the code. Repeat until the checker re
 Make names, structure, and flow explain the code directly. Keep related logic together and order code by what the reader needs to know first.
 
 <block name="rules.helpers">
-Treat helper functions as a bad smell: a little copying is better than a little dependency, so inline helpers that only avoid a small amount of local duplication.
+A little copying is better than a little dependency: small helpers add complexity even when they remove duplication, so inline them unless they own a substantial operation.
 </block>
 
 #### Consistency
