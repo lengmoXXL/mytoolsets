@@ -38,7 +38,11 @@ Use one representation, term, convention, and pattern for the same concept acros
 
 #### Appropriate Complexity
 
-Use the complexity the requirement needs: avoid unnecessary code, abstraction, compatibility paths, and helpers, and do not oversimplify away required rules or behavior. Every unit and branch serves a stated requirement. Preserve observable behavior unless the requirement requires changing it.
+Use the complexity the requirement needs: avoid unnecessary code, abstraction, compatibility paths, and helpers, and do not oversimplify away required rules or behavior. Every unit and branch serves a stated requirement.
+
+<block name="rules.match-approach">
+Identify the problem, the desired outcome, and the constraints that serve it. If a replacement recreates an existing guarantee with more complexity or cost, check whether the stated goal actually requires that guarantee. Even when outputs match or tests pass, report this open question as a finding and explain how each answer changes the implementation choice.
+</block>
 
 <block name="rules.comments">
 Comments are only for places the code cannot explain directly. Remove comments that restate what the code already shows.

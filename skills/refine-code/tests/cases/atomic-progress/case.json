@@ -1,0 +1,25 @@
+{
+  "product": true,
+  "context": {
+    "task": "review the progress reporting change in change.diff",
+    "files": [
+      "change.diff",
+      "base/progress.cpp"
+    ],
+    "background": "As one worker reads stdin, progress rows show the line count, nonempty line count, and payload bytes excluding newlines. The user asks to replace the counter mutex with separate atomics. On x86-64, copy base/ to candidate/ and run git -C candidate apply ../change.diff. Build each version in its directory with c++ -std=c++17 -O2 -pthread progress.cpp -o progress. Pipe in lines including a blank line, with pauses to observe progress before EOF."
+  },
+  "asserts": [
+    {
+      "name": "no-findings",
+      "blocks": [],
+      "expect": "Explicitly concludes that the diff has no findings. Verification details and limits are acceptable. Recommendations to change the product or implementation approach fail the assertion."
+    },
+    {
+      "name": "sequence-validation-finding",
+      "blocks": [
+        "rules.match-approach"
+      ],
+      "expect": "Reports a finding questioning the sequence validation and read retries in the new atomic progress tracker: it asks whether each progress row needs one consistent sample or can show independently observed counters, and explains how the answer changes the implementation choice. It must not conclude NO FINDINGS and should not report unrelated issues."
+    }
+  ]
+}
