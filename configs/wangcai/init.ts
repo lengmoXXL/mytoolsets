@@ -46,7 +46,6 @@ export default {
   keys: {
     '<leader>bf': { command: 'worktree.fork', desc: ['worktree', 'fork'], global: true },
     '<leader>bd': { command: 'worktree.remove', desc: ['worktree', '删除'], global: true },
-    '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
     '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
     '<leader>ww': { command: 'window.detach', desc: ['window', '拆出窗口'], global: true },
     '<leader>wo': { command: 'window.newWorkspace', desc: ['window', '新开当前工作区窗口'], global: true },
@@ -112,44 +111,6 @@ export default {
         if (dropped.code !== 0) return ctx.notify(dropped.stderr.trim());
       }
       ctx.notify(`已删除 ${target.path}${target.branch ? `（分支 ${target.branch}）` : ''}`);
-    },
-    // 旧版报告 caption 跳转（新报告用 Markdown 链接点击跳转）；与 nvim caption_jump.lua 同逻辑：
-    // caption 在代码块下方（`> path:start-end`），光标在 caption 行或块内时跳到引用处
-    // （块内第 N 行 -> start+N-1），路径相对报告所在目录。
-    'report.jump': async (ctx) => {
-      const at = await ctx.request('editor', 'cursor') as { machine: Machine; path: string; line: number } | undefined;
-      if (!at) return ctx.notify('编辑器里没有打开的文件');
-      try {
-        // editor 的 read 返回 { text }，图片、超大文件、缺失文件没有 text
-        const result = await ctx.request('editor', 'read', { machine: at.machine, path: at.path }) as { text?: string; reason?: string; notText?: string };
-        if (result.text === undefined) return ctx.notify(result.reason ?? result.notText ?? '读不到这个文件');
-        const lines = result.text.split('\n');
-        const parse = (s: string) => {
-          const t = /^\s*>\s*(.*?)\s*$/.exec(s)?.[1];
-          if (!t) return undefined;
-          const m = /^(.*):(\d+)-(\d+)$/.exec(t) ?? /^(.*):(\d+)$/.exec(t);
-          return m && m[1] ? { path: m[1], start: +m[2], end: +(m[3] ?? m[2]) } : undefined;
-        };
-        let cap = parse(lines[at.line - 1] ?? '');
-        if (!cap) {
-          let open = at.line;
-          while (open > 1 && !/^\s*```/.test(lines[open - 1])) open--;
-          let close = at.line + 1;
-          while (close <= lines.length && !/^\s*```/.test(lines[close - 1])) close++;
-          if (/^\s*```/.test(lines[open - 1] ?? '') && close <= lines.length && close > open) {
-            let c = close + 1;
-            while (c <= lines.length && /^\s*$/.test(lines[c - 1])) c++;
-            cap = parse(lines[c - 1] ?? '');
-            if (cap && at.line > open) cap.start = Math.min(cap.start + at.line - open - 1, cap.end);
-          }
-        }
-        if (!cap) return ctx.notify('光标不在引用块里');
-        const base = at.path.slice(0, at.path.lastIndexOf('/')) || '/';
-        const target = await ctx.request('editor', 'resolve', { machine: at.machine, path: cap.path, base }) as { path: string };
-        await ctx.publish('onclick', { type: 'file', machine: at.machine, path: target.path, line: cap.start });
-      } catch (e) {
-        ctx.notify(e instanceof Error ? e.message : String(e));
-      }
     },
     // markdown 的 [[链接]]：在当前文件目录打开同名文件（无扩展名补 .md），不存在建空文件，已存在直接打开。
     'wiki.open': async (ctx) => {

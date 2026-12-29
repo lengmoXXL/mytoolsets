@@ -95,7 +95,6 @@ configs/
 │   │   ├── init.lua
 │   │   └── lua/
 │   │       ├── buffer_columns.lua
-│   │       ├── caption_jump.lua
 │   │       ├── project_filetypes.lua
 │   │       ├── project_state.lua
 │   │       ├── snacks_tab.lua
