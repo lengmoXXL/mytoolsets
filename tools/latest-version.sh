@@ -16,9 +16,10 @@ Packages:
                   lua-lsp clice starpls typos-lsp(typos) rust java(jdk) kotlin-lsp sarasa aurulent droid zmux tldr
                   opencode(opencode2)
   GitHub asset    rime-ice
-  npm             pi-agent(pi) pnpm playwright qodercli typescript-lsp
+  npm             pi-agent(pi) pnpm playwright typescript-lsp
                   bash-lsp pyright
   crates.io       tree-sitter
+  manifest        qodercli
   其他            go gopls node zig
   git commit      archify doc-research neovim-skill markdown-oxide
 EOF
@@ -52,13 +53,13 @@ entry() {
         pi-agent | pi) echo "npm @earendil-works/pi-coding-agent" ;;
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
-        qodercli) echo "npm @qoder-ai/qodercli" ;;
         opencode | opencode2) echo "gh anomalyco/opencode" ;;
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
         pyright) echo "npm pyright" ;;
         tldr) echo "gh tealdeer-rs/tealdeer" ;;
         tree-sitter) echo "crates tree-sitter-cli" ;;
+        qodercli) echo "manifest https://qoder-ide.oss-accelerate.aliyuncs.com/qodercli/channels/manifest.json" ;;
         go) echo "go -" ;;
         gopls) echo "gopls -" ;;
         node) echo "node -" ;;
@@ -102,6 +103,10 @@ latest() {
         crates)
             curl -fsSL --max-time 20 -A configs-latest-version "https://crates.io/api/v1/crates/${target}" |
                 python3 -c 'import json, sys; print(json.load(sys.stdin)["crate"]["max_stable_version"])'
+            ;;
+        manifest)
+            curl -fsSL --max-time 20 "$target" |
+                python3 -c 'import json, sys; print(json.load(sys.stdin)["latest"])'
             ;;
         go) curl -fsSL --max-time 20 "https://go.dev/VERSION?m=text" | sed -n '1s/^go//p' ;;
         gopls)

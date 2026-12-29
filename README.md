@@ -38,7 +38,7 @@ configs/
 │   ├── playwright.sh
 │   ├── pnpm.sh                # pnpm（npm 固定版本）
 │   ├── prd.sh
-│   ├── qodercli.sh            # qodercli（npm 固定版本，国际版）
+│   ├── qodercli.sh            # qodercli（官方安装脚本 wrapper，固定版本）
 │   ├── ripgrep.sh
 │   ├── rime.sh                # 鼠须管 Squirrel（固定版本 pkg）+ 雾凇拼音 rime-ice（nightly full.zip，sha256 校验）+ 极简配置
 │   ├── starship.sh             # Starship 提示符 + pure 预设配置；接管 shell 托管块，检测到 Oh My Zsh / Oh My Bash 先卸载
