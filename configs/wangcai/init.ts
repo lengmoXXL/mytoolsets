@@ -3,14 +3,14 @@ import type { Config, KeyContext, Machine } from 'wangcai.api';
 // network 与 machines 随机器不同，放在同目录 local.ts：install 脚本缺失时生成、存在则不覆盖。
 import local from './local.ts';
 
-// 当前工作区的机器、目录与类型；没有工作区在前、或还没有目录时给 undefined。
+// 当前工作区的机器、目录与类型；没有工作区在前时给 undefined。
 async function front({ machine, request }: KeyContext) {
   const m = machine();
   const { workspaces, active } = await request('terminal-agent', 'config') as {
     workspaces: { id: string; cwd?: string; type?: string }[]; active?: string;
   };
   const w = workspaces.find((item) => item.id === active);
-  return m && w?.cwd ? { machine: m, id: w.id, cwd: w.cwd, type: w.type } : undefined;
+  return m && w ? { machine: m, id: w.id, cwd: w.cwd, type: w.type } : undefined;
 }
 
 export default {
@@ -49,16 +49,18 @@ export default {
     '<leader>gj': { command: 'report.jump', desc: ['goto', '跳到引用的代码'], global: true },
     '<leader>cc': { command: 'wiki.open', desc: ['wiki', '打开或创建 [[链接]] 文件'], global: true },
     '<leader>ww': { command: 'window.detach', desc: ['window', '拆出窗口'], global: true },
+    '<leader>wo': { command: 'window.newWorkspace', desc: ['window', '新开当前工作区窗口'], global: true },
     '<leader>wth': { command: 'window.toggleMain', desc: ['window', 'toggle', '切换主区域'], global: true },
     '<leader>wtl': { command: 'window.toggleSidebar', desc: ['window', 'toggle', '切换右侧栏'], global: true },
     '<leader>wx': { command: 'window.close', desc: ['window', '关闭当前窗口'], global: true },
+    '<leader>wq': { command: 'window.closeWorkspace', desc: ['window', '关闭窗口和工作区'], global: true },
   },
   commands: {
     // 输入分支名，在仓库旁边建 worktree：目录是 仓库名-分支名，分支里的 / 换成 -，不会多出目录层级。
     // 分支已存在就检出它，不存在就从当前 HEAD 建。
     'worktree.fork': async (ctx) => {
       const at = await front(ctx);
-      if (!at) return ctx.notify('前面没有工作区');
+      if (!at?.cwd) return ctx.notify('前面没有工作区');
       const git = (...args: string[]) => ctx.exec(at.machine, 'git', args, { cwd: at.cwd });
       const top = await git('rev-parse', '--show-toplevel');
       if (top.code !== 0) return ctx.notify('当前目录不在 git 仓库里');
@@ -68,13 +70,13 @@ export default {
       const exists = (await git('rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)).code === 0;
       const added = exists ? await git('worktree', 'add', dir, branch) : await git('worktree', 'add', '-b', branch, dir);
       if (added.code !== 0) return ctx.notify(added.stderr.trim());
-      await ctx.request('terminal-agent', 'workspace-create', { key: at.machine.id, cwd: dir, type: at.type });
+      await ctx.request('terminal-agent', 'workspace-create', { key: at.machine.id, cwd: dir, type: at.type, after: at.id });
       ctx.notify(`已创建 ${dir}（分支 ${branch}），工作区已打开`);
     },
     // 选一个 worktree，连目录带分支一起删；有未提交改动导致移除失败时，再问一次要不要强制。
     'worktree.remove': async (ctx) => {
       const at = await front(ctx);
-      if (!at) return ctx.notify('前面没有工作区');
+      if (!at?.cwd) return ctx.notify('前面没有工作区');
       const git = (cwd: string, ...args: string[]) => ctx.exec(at.machine, 'git', args, { cwd });
       const list = await git(at.cwd, 'worktree', 'list', '--porcelain');
       if (list.code !== 0) return ctx.notify('当前目录不在 git 仓库里');
@@ -191,6 +193,24 @@ export default {
       if (!at) return ctx.notify('前面没有工作区');
       const row = (await ctx.workspaces()).find((item) => item.id === at.id);
       await ctx.createWindow({ workspaceId: at.id, title: row?.label });
+    },
+    // 复制当前工作区开在新窗口：新工作区排它后面、同组，原窗口仍停在当前工作区。
+    'window.newWorkspace': async (ctx) => {
+      const at = await front(ctx);
+      if (!at) return ctx.notify('前面没有工作区');
+      const created = await ctx.request('terminal-agent', 'workspace-create', {
+        key: at.machine.id, cwd: at.cwd, type: at.type, after: at.id,
+      }) as { id: string };
+      await ctx.request('terminal-agent', 'workspace-select', { id: at.id });
+      const row = (await ctx.workspaces()).find((item) => item.id === created.id);
+      await ctx.createWindow({ workspaceId: created.id, title: row?.label });
+    },
+    // 关闭当前窗口及其工作区。
+    'window.closeWorkspace': async (ctx) => {
+      const at = await front(ctx);
+      if (!at) return ctx.notify('前面没有工作区');
+      await ctx.request('terminal-agent', 'workspace-close', { id: at.id });
+      ctx.closeWindow();
     },
     'window.toggleMain': ({ toggleMain }) => toggleMain(),
     'window.toggleSidebar': ({ toggleSidebar }) => toggleSidebar(),
