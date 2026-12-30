@@ -9,6 +9,8 @@ STARSHIP_VERSION="1.27.0"
 GITHUB_RELEASE_PROXY="https://ghfast.top/"
 BIN_DIR="$HOME/.local/bin"
 CONFIG_FILE="$HOME/.config/starship.toml"
+ENV_DIR="$HOME/.config/env.d"
+OSC133_FILE="$ENV_DIR/osc133.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_SOURCE="$SCRIPT_DIR/../configs/starship/starship.toml"
 
@@ -17,7 +19,7 @@ usage() {
 用法: $0 [--remove] [--update]
 
 安装 Starship ${STARSHIP_VERSION} 到 ${BIN_DIR}/starship，同步预设配置到
-${CONFIG_FILE}，并写入 shell 托管块（历史、补全、env.d 加载、PATH、starship init）。
+${CONFIG_FILE}，写入 env.d OSC 133 配置，并接管 shell 托管块（历史、补全、PATH、starship init、env.d 加载）。
 检测到 Oh My Zsh / Oh My Bash 时先询问卸载。
 
 选项:
@@ -72,6 +74,7 @@ if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "Starship" || exit 0
     remove_file "$BIN_DIR/starship"
     remove_file "$CONFIG_FILE"
+    remove_file "$OSC133_FILE"
     remove_managed_block "$RC_FILE" "$RC_NAME"
     exit 0
 fi
@@ -142,6 +145,45 @@ tmp_config="$(mktemp)"
 cp "$CONFIG_SOURCE" "$tmp_config"
 write_file_if_changed "$CONFIG_FILE" "$tmp_config"
 
+tmp_env="$(mktemp)"
+cat > "$tmp_env" << 'EOF'
+# OSC 133 语义提示标记：供终端区分 prompt、输入与命令输出
+if [ -n "${ZSH_VERSION:-}" ]; then
+    __osc133_running=0
+    __osc133_precmd() {
+        if (( __osc133_running )); then
+            printf '\e]133;D;%s\a' "${STARSHIP_CMD_STATUS:-0}"
+            __osc133_running=0
+        fi
+    }
+    __osc133_preexec() {
+        printf '\e]133;C\a'
+        __osc133_running=1
+    }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd __osc133_precmd
+    add-zsh-hook preexec __osc133_preexec
+
+    __osc133_start=$'\e]133;A\a'
+    __osc133_end=$'\e]133;B\a'
+    PROMPT="%{${__osc133_start}%}${PROMPT}%{${__osc133_end}%}"
+elif [ -n "${BASH_VERSION:-}" ]; then
+    __osc133_running=0
+    __osc133_precmd() {
+        if [[ ${__osc133_running:-0} == 1 ]]; then
+            printf '\e]133;D;%s\a' "${STARSHIP_CMD_STATUS:-0}"
+            __osc133_running=0
+        fi
+        PS1='\[\e]133;A\a\]'"${PS1}"'\[\e]133;B\a\]'
+    }
+    PROMPT_COMMAND="${PROMPT_COMMAND:+${PROMPT_COMMAND}; }__osc133_precmd"
+    if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )); then
+        PS0="${PS0-}"'${__osc133_running:$((__osc133_running=1,0)):0}\[\e]133;C\a\]'
+    fi
+fi
+EOF
+write_file_if_changed "$OSC133_FILE" "$tmp_env"
+
 tmp_block="$(mktemp)"
 if [[ "$RC_SHELL" == "zsh" ]]; then
     cat > "$tmp_block" << 'EOF'
@@ -154,11 +196,6 @@ setopt AUTO_CD INTERACTIVE_COMMENTS
 autoload -Uz compinit && compinit -C
 zstyle ':completion:*' menu select
 bindkey -e
-
-# 加载环境变量配置
-for env_file in "$HOME/.config/env.d"/*.sh(N); do
-    source "$env_file"
-done
 EOF
 else
     # pj 旧版把 env.d 加载单独写一个块，接管后删掉，否则加载两遍
@@ -175,11 +212,6 @@ bind '"\e[B": history-search-forward'
 
 # 补全走系统的 bash-completion
 [ -f /usr/share/bash-completion/bash_completion ] && . /usr/share/bash-completion/bash_completion
-
-# 加载环境变量配置
-for env_file in "$HOME/.config/env.d"/*.sh; do
-    [ -f "$env_file" ] && source "$env_file"
-done
 EOF
 fi
 cat >> "$tmp_block" << EOF
@@ -192,10 +224,28 @@ esac
 
 eval "\$(starship init $RC_SHELL)"
 EOF
+if [[ "$RC_SHELL" == "zsh" ]]; then
+    cat >> "$tmp_block" << 'EOF'
+
+# 加载环境变量配置
+for env_file in "$HOME/.config/env.d"/*.sh(N); do
+    source "$env_file"
+done
+EOF
+else
+    cat >> "$tmp_block" << 'EOF'
+
+# 加载环境变量配置
+for env_file in "$HOME/.config/env.d"/*.sh; do
+    [ -f "$env_file" ] && source "$env_file"
+done
+EOF
+fi
 write_managed_block "$RC_FILE" "$RC_NAME" "$tmp_block"
 rm -f "$tmp_block"
 
 echo "Starship 配置完成"
 echo "  config: $CONFIG_FILE"
+echo "  env.d:  $OSC133_FILE"
 echo "  shell:  ${RC_FILE}（托管块 ${RC_NAME}）"
 echo "开一个新 shell 生效；调配置用 starship config / explain / timings"
