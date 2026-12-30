@@ -17,7 +17,7 @@ Packages:
                   opencode(opencode2)
   GitHub asset    rime-ice
   npm             pi-agent(pi) pnpm playwright typescript-lsp
-                  bash-lsp pyright
+                  bash-lsp pyright opencode-terminal-progress
   crates.io       tree-sitter
   manifest        qodercli
   其他            go gopls node zig
@@ -54,6 +54,7 @@ entry() {
         playwright) echo "npm playwright" ;;
         pnpm) echo "npm pnpm" ;;
         opencode | opencode2) echo "gh anomalyco/opencode" ;;
+        opencode-terminal-progress) echo "npm opencode-terminal-progress" ;;
         typescript-lsp) echo "npm typescript-language-server" ;;
         bash-lsp) echo "npm bash-language-server" ;;
         pyright) echo "npm pyright" ;;
@@ -75,7 +76,8 @@ entry() {
 
 ALL_PACKAGES="ripgrep fzf fd cmake tmux nvim uv codex herdr starship squirrel lua-lsp clice starpls
 typos-lsp rust java kotlin-lsp pi-agent pnpm qodercli opencode playwright typescript-lsp bash-lsp pyright tldr tree-sitter
-go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice"
+go gopls node zig doc-research neovim-skill markdown-oxide sarasa aurulent droid zmux rime-ice
+opencode-terminal-progress"
 
 latest() {
     local source="$1" target="$2" asset="${3:-}"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # 安装/更新 OpenCode v2 原生二进制（GitHub Release 固定版本，校验 sha256）到 ~/.local/bin，
-# 并同步 configs/opencode2 下的主题与 refine-checker 子代理
-# 固定版本写在 OPENCODE_VERSION；升级前用 tools/latest-version.sh opencode 查上游
+# 同步 configs/opencode2 下的主题，并安装 opencode-terminal-progress 插件（OSC 7501）
+# 固定版本写在 OPENCODE_VERSION / OPENCODE_PLUGIN_VERSION；升级前用 tools/latest-version.sh 查上游
 
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../tools" && pwd)/common.sh"
@@ -21,28 +21,33 @@ GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
 CONFIG_DIR="${HOME}/.config/opencode"
 THEMES_SRC="${SCRIPT_DIR}/../configs/opencode2/themes"
 THEMES_DEST="${CONFIG_DIR}/themes"
-AGENTS_SRC="${SCRIPT_DIR}/../configs/opencode2/agents"
-AGENTS_DEST="${CONFIG_DIR}/agents"
+CLI_CONFIG="${CONFIG_DIR}/cli.json"
+OPENCODE_PLUGIN_NAME="opencode-terminal-progress"
+OPENCODE_PLUGIN_VERSION="1.4.1"
+OPENCODE_PLUGIN_SPEC="${OPENCODE_PLUGIN_NAME}@${OPENCODE_PLUGIN_VERSION}"
+NPM_REGISTRY="https://registry.npmmirror.com"
 
 usage() {
     cat << EOF
 用法: $0 [--remove] [--update]
 
 选项:
-  --remove  卸载 OpenCode（含同步的主题与子代理）
+  --remove  卸载 OpenCode（含同步的主题与 7501 状态插件）
   --update  更新已安装的工具（未安装则跳过）
 
 环境变量:
-  CN=1     通过国内代理下载 GitHub Release 文件
+  CN=1     通过国内代理下载 GitHub Release 文件，插件安装使用 npmmirror npm registry
 
 凭据另外由 install/opencode2-auth.py 从 .secrets 导入（sync: skip，手动执行）。
 主题只同步文件，选中哪个主题由 ~/.config/opencode/cli.json 的 theme.name 决定（/themes 可切换）。
+opencode-terminal-progress 插件（固定版本，OSC 7501 状态上报）配置在 cli.json 的 plugins 数组中。
 opencode.json 只补缺 compaction 默认键，其余内容（mcp 等）机器本地、不托管。
 EOF
 }
 
 UPDATE=0
 REMOVE=0
+plugin_synced=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --remove)
@@ -88,18 +93,128 @@ cleanup_legacy_node_install() {
     rmdir "${NPM_PREFIX}/lib/node_modules/@opencode" 2>/dev/null || true
 }
 
+# 输出 OpenCode 插件在 cli.json 中的状态: exact / other / absent / invalid
+plugin_state() {
+    python3 - "$CLI_CONFIG" "$OPENCODE_PLUGIN_NAME" "$OPENCODE_PLUGIN_SPEC" <<'PY'
+import json
+import sys
+
+path, name, spec = sys.argv[1:]
+try:
+    with open(path, encoding="utf-8") as fh:
+        doc = json.load(fh)
+except FileNotFoundError:
+    print("absent")
+    raise SystemExit
+except (OSError, ValueError):
+    print("invalid")
+    raise SystemExit
+if not isinstance(doc, dict):
+    print("invalid")
+    raise SystemExit
+if "plugins" not in doc:
+    print("absent")
+    raise SystemExit
+plugins = doc["plugins"]
+if not isinstance(plugins, list):
+    print("invalid")
+    raise SystemExit
+packages = []
+for entry in plugins:
+    if isinstance(entry, str):
+        packages.append(entry)
+    elif isinstance(entry, dict) and isinstance(entry.get("package"), str):
+        packages.append(entry["package"])
+if spec in packages:
+    print("exact")
+elif any(pkg == name or pkg.startswith(name + "@") for pkg in packages):
+    print("other")
+else:
+    print("absent")
+PY
+}
+
+sync_plugin() {
+    local state
+    state="$(plugin_state)"
+    if [[ "$state" == "exact" ]]; then
+        echo "OpenCode 插件已安装: ${OPENCODE_PLUGIN_SPEC}"
+        return 0
+    fi
+    if [[ "$state" == "invalid" ]]; then
+        echo "警告: 跳过 OpenCode 插件配置（${CLI_CONFIG} 无法解析）" >&2
+        return 0
+    fi
+    if [[ "$UPDATE" == "1" ]] && ! confirm_update "opencode2: 插件 ${OPENCODE_PLUGIN_SPEC}"; then
+        return 0
+    fi
+    if [[ "${CN:-}" == "1" ]]; then
+        NPM_CONFIG_REGISTRY="${NPM_REGISTRY}" "$OPENCODE_BIN" plugin add "$OPENCODE_PLUGIN_SPEC"
+    else
+        "$OPENCODE_BIN" plugin add "$OPENCODE_PLUGIN_SPEC"
+    fi
+}
+
+remove_plugin_config() {
+    local state tmp
+    state="$(plugin_state)"
+    case "$state" in
+        exact | other) ;;
+        invalid)
+            echo "警告: 跳过移除 OpenCode 插件配置（${CLI_CONFIG} 无法解析）" >&2
+            return 0
+            ;;
+        *) return 0 ;;
+    esac
+    tmp="$(mktemp)"
+    if python3 - "$CLI_CONFIG" "$OPENCODE_PLUGIN_NAME" > "$tmp" <<'PY'
+import json
+import sys
+
+path, name = sys.argv[1:]
+with open(path, encoding="utf-8") as fh:
+    doc = json.load(fh)
+
+def is_ours(entry):
+    package = entry if isinstance(entry, str) else entry.get("package") if isinstance(entry, dict) else None
+    return isinstance(package, str) and (package == name or package.startswith(name + "@"))
+
+kept = [entry for entry in doc["plugins"] if not is_ours(entry)]
+if kept:
+    doc["plugins"] = kept
+else:
+    doc.pop("plugins", None)
+json.dump(doc, sys.stdout, ensure_ascii=False, indent=2)
+sys.stdout.write("\n")
+PY
+    then
+        write_file_if_changed "$CLI_CONFIG" "$tmp"
+    else
+        rm -f "$tmp"
+        echo "警告: 跳过移除 OpenCode 插件配置（${CLI_CONFIG} 无法解析）" >&2
+    fi
+}
+
 if [[ "$REMOVE" == "1" ]]; then
+    if ! command -v python3 &>/dev/null; then
+        echo "错误: 缺少依赖 python3" >&2
+        exit 1
+    fi
     confirm_remove "OpenCode" || exit 0
+    remove_plugin_config
+    for cache_dir in "${HOME}/.cache/opencode/npm/${OPENCODE_PLUGIN_NAME}@"*; do
+        [[ -d "$cache_dir" ]] || continue
+        remove_dir "$cache_dir"
+    done
     remove_file "$OPENCODE_BIN"
     remove_file "$OPENCODE_ALIAS"
     cleanup_legacy_node_install
     remove_dir "$OPENCODE_LEGACY_DIR"
     remove_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
-    remove_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
     exit 0
 fi
 
-for dep in curl awk mktemp uname; do
+for dep in curl awk mktemp python3 uname; do
     if ! command -v "$dep" &>/dev/null; then
         echo "错误: 缺少依赖 $dep" >&2
         exit 1
@@ -131,7 +246,6 @@ fi
 
 # 放在版本早退之前，版本没变时 --update 也能把配置同步过去
 sync_files "$THEMES_SRC" "$THEMES_DEST" '*.json'
-sync_files "$AGENTS_SRC" "$AGENTS_DEST" '*.md'
 
 # opencode.json 默认键：缺 compaction 才补（1M 窗口留 500k 余量 = 500k 触发压缩）；
 # 已有 compaction 或 mcp 等机器本地内容一律不动
@@ -155,6 +269,12 @@ elif [[ -s "$config_tmp" ]]; then
     write_file_if_changed "$CONFIG_DIR/opencode.json" "$config_tmp"
 fi
 rm -f "$config_tmp"
+
+# 版本没变时也要确保插件配置同步；新安装则等二进制就位后再装插件
+if [[ -x "$OPENCODE_BIN" ]]; then
+    sync_plugin
+    plugin_synced=1
+fi
 
 if [[ "$local_version" == "$OPENCODE_VERSION" ]]; then
     if [[ "$install_kind" == "legacy" ]]; then
@@ -309,6 +429,10 @@ else
     remove_dir "$OPENCODE_LEGACY_DIR"
 fi
 cleanup_legacy_node_install
+
+if [[ "$plugin_synced" != "1" ]]; then
+    sync_plugin
+fi
 
 echo "OpenCode 安装完成: $OPENCODE_BIN"
 "$OPENCODE_BIN" --version
