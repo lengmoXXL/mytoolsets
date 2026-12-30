@@ -10,7 +10,7 @@ BIN_DIR="${HOME}/.local/bin"
 ZMUX_BIN="${BIN_DIR}/zmux"
 ZMUXD_BIN="${BIN_DIR}/zmuxd"
 ZMUX_CONNECT_BIN="${BIN_DIR}/zmux-connect"
-ZMUX_VERSION="0.5.0"
+ZMUX_VERSION="0.5.3"
 CURL_USER_AGENT="configs-install-zmux"
 GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
 
