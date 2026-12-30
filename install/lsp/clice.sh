@@ -2,6 +2,7 @@
 
 # 安装 clice (C/C++ LSP) 到 ~/.local/clice
 # 可重入：已安装时跳过
+# clice --version 在发布包中可能滞后，用 ~/.local/share/configs-setup/versions/clice 比对
 
 set -e
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../tools" && pwd)/common.sh"
@@ -9,7 +10,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../tools" && pwd)/common.sh"
 INSTALL_DIR="${HOME}/.local/clice"
 BIN_DIR="${HOME}/.local/bin"
 BINARY="$BIN_DIR/clice"
-VERSION="1.0.0"
+VERSIONS_DIR="${HOME}/.local/share/configs-setup/versions"
+MARKER="${VERSIONS_DIR}/clice"
+VERSION="1.2.0"
 GITHUB_RELEASE_PROXY="https://gh-proxy.com/"
 
 usage() {
@@ -51,6 +54,7 @@ if [[ "$REMOVE" == "1" ]]; then
     confirm_remove "clice" || exit 0
     remove_dir "$INSTALL_DIR"
     remove_file "$BINARY"
+    remove_file "$MARKER"
     exit 0
 fi
 
@@ -60,7 +64,7 @@ if [[ "$UPDATE" == "1" && ! -x "$BINARY" ]]; then
 fi
 
 if [[ -x "$BINARY" ]]; then
-    installed_version="$("$BINARY" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+    installed_version="$(cat "$MARKER" 2>/dev/null || "$BINARY" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
     if [[ "$UPDATE" != "1" ]]; then
         echo "clice 已安装 ($installed_version)"
         exit 0
@@ -99,6 +103,8 @@ rm -rf "$INSTALL_DIR"
 mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 tar -xzf "$TMPDIR/$TARBALL" -C "$INSTALL_DIR" --strip-components=1
 ln -sf "$INSTALL_DIR/bin/clice" "$BINARY"
+mkdir -p "$VERSIONS_DIR"
+echo "$VERSION" > "$MARKER"
 
 echo ""
 echo "clice 安装完成: $BINARY"
