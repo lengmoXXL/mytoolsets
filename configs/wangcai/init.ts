@@ -115,7 +115,7 @@ export default {
     // markdown 的 [[链接]]：在当前文件目录打开同名文件（无扩展名补 .md），不存在建空文件，已存在直接打开。
     'wiki.open': async (ctx) => {
       try {
-        const at = await ctx.request('editor', 'cursor') as { machine: Machine; path: string; line: number; column: number } | undefined;
+        const at = await ctx.request('editor', 'status') as { machine: Machine; path: string; line: number; column: number } | undefined;
         if (!at) return ctx.notify('编辑器里没有打开的文件');
         if (!at.path.endsWith('.md')) return ctx.notify('只在 markdown 文件里生效');
         const result = await ctx.request('editor', 'read', { machine: at.machine, path: at.path }) as { text?: string; reason?: string; notText?: string };
@@ -156,15 +156,31 @@ export default {
       await ctx.createWindow({ workspaceId: at.id, title: row?.label });
     },
     // 复制当前工作区开在新窗口：新工作区排它后面、同组，原窗口仍停在当前工作区。
+    // 当前选中右侧栏标签页时，新窗口切换到同一个标签页；editor/preview 还读取当前打开的文件发事件恢复。
     'window.newWorkspace': async (ctx) => {
       const at = await front(ctx);
       if (!at) return ctx.notify('前面没有工作区');
+      const { workspaceId = at.id, plugin } = await ctx.tabs();
+      let restore: { event: string; data: unknown } | undefined;
+      if (plugin === 'editor' || plugin === 'preview') {
+        try {
+          const file = await ctx.request(plugin, 'status', { workspaceId }) as
+            { type?: string; path?: string } | undefined;
+          if (file?.type === 'file' && file.path) {
+            restore = { event: plugin === 'editor' ? 'onclick' : 'preview:open', data: file };
+          }
+        } catch {
+          // 读不到当前状态时仍创建工作区窗口，只是不恢复文件。
+        }
+      }
       const created = await ctx.request('terminal-agent', 'workspace-create', {
         key: at.machine.id, cwd: at.cwd, type: at.type, after: at.id,
       }) as { id: string };
       await ctx.request('terminal-agent', 'workspace-select', { id: at.id });
       const row = (await ctx.workspaces()).find((item) => item.id === created.id);
-      await ctx.createWindow({ workspaceId: created.id, title: row?.label });
+      const windowId = await ctx.createWindow({ workspaceId: created.id, title: row?.label });
+      if (restore) await ctx.publish(restore.event, restore.data, windowId);
+      else if (plugin) await ctx.publish('core:show-view', { plugin }, windowId);
     },
     // 关闭当前窗口及其工作区。
     'window.closeWorkspace': async (ctx) => {
