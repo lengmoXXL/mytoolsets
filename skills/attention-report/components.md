@@ -29,7 +29,7 @@ what each element looks like.
 
 `notebook.css` defines the default dark theme and a light theme selected by
 `data-theme="light"` on `<html>`. `outline.js` adds the theme toggle button in
-the top-right corner and stores the chosen theme; reports do not write the
+the top-left corner and stores the chosen theme; reports do not write the
 button or the theme attribute themselves.
 
 ## Headings and the outline
