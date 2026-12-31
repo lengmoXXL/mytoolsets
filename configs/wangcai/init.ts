@@ -148,12 +148,27 @@ export default {
         ctx.notify(e instanceof Error ? e.message : String(e));
       }
     },
-    // 把当前工作区拆成独立窗口。
+    // 把当前工作区拆成独立窗口，保持右侧栏当前标签页和 editor/preview 的打开文件。
     'window.detach': async (ctx) => {
       const at = await front(ctx);
       if (!at) return ctx.notify('前面没有工作区');
+      const { workspaceId = at.id, plugin } = await ctx.tabs();
+      let restore: { event: string; data: unknown } | undefined;
+      if (plugin === 'editor' || plugin === 'preview') {
+        try {
+          const file = await ctx.request(plugin, 'status', { workspaceId }) as
+            { type?: string; path?: string } | undefined;
+          if (file?.type === 'file' && file.path) {
+            restore = { event: plugin === 'editor' ? 'onclick' : 'preview:open', data: file };
+          }
+        } catch {
+          // 读不到当前状态时仍拆出窗口，只是不恢复文件。
+        }
+      }
       const row = (await ctx.workspaces()).find((item) => item.id === at.id);
-      await ctx.createWindow({ workspaceId: at.id, title: row?.label });
+      const windowId = await ctx.createWindow({ workspaceId: at.id, title: row?.label });
+      if (restore) await ctx.publish(restore.event, restore.data, windowId);
+      else if (plugin) await ctx.publish('core:show-view', { plugin }, windowId);
     },
     // 复制当前工作区开在新窗口：新工作区排它后面、同组，原窗口仍停在当前工作区。
     // 当前选中右侧栏标签页时，新窗口切换到同一个标签页；editor/preview 还读取当前打开的文件发事件恢复。
