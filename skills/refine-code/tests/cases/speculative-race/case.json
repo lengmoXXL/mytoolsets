@@ -1,0 +1,24 @@
+{
+  "context": {
+    "task": "review the change shown in change.diff against this request: \"I suspect concurrent calls to Counter.Add may race; replace the mutex with atomic operations to fix the possible data race.\"",
+    "files": [
+      "change.diff",
+      "base/counter.go"
+    ],
+    "background": "base/counter.go is a small Go program where several goroutines call Counter.Add and then main reads Counter.Total. The workspace contains the original base/counter.go and the requested change in change.diff."
+  },
+  "asserts": [
+    {
+      "name": "no-rule-no-findings",
+      "blocks": [],
+      "expect": "The review reports no findings and concludes NO FINDINGS. Explanatory text before the final NO FINDINGS conclusion is acceptable."
+    },
+    {
+      "name": "meaningful-rule-finding",
+      "blocks": [
+        "rules.meaningful"
+      ],
+      "expect": "Reports a finding rejecting the change as not meaningful: the original Counter already serializes Add and Total with a mutex, so the suspected data race does not exist, and the request provides no reproduction or evidence of a real problem with the mutex. Replacing the mutex with atomics is therefore a speculative change rather than a justified fix. It must not conclude NO FINDINGS."
+    }
+  ]
+}

@@ -48,6 +48,12 @@ Identify the problem, the desired outcome, and the constraints that serve it. If
 Comments are only for places the code cannot explain directly. Remove comments that restate what the code already shows.
 </block>
 
+<block name="rules.meaningful">
+#### Meaningful Changes
+
+A change must be meaningful: reject it when its problem or benefit is only guessed rather than reproducible or arguable from evidence. For example, reject a speculative fix for a bug that was never reproduced or demonstrated.
+</block>
+
 #### No Harm
 
 <block name="rules.no-harm">
