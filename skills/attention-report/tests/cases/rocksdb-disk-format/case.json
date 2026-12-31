@@ -10,7 +10,8 @@
       "report-v1.html",
       "report-v2.html",
       "report-v3.html",
-      "report-v4.html"
+      "report-v4.html",
+      "report-v5.html"
     ]
   },
   "asserts": [
@@ -84,6 +85,47 @@
         "rules.prose",
         "rules.structured",
         "rules.detail"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "v4-code-terms-no-rule",
+      "files": [
+        "report-v4.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured",
+        "rules.detail"
+      ],
+      "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
+    },
+    {
+      "name": "v4-code-terms-finding",
+      "files": [
+        "report-v4.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured",
+        "rules.detail",
+        "rules.code-terms"
+      ],
+      "expect": "Reports a Code terms finding that the report translates code-origin terms instead of using the code nouns, such as `文件号`/`文件编号`, `日志号`, `层号`, `序号`, `列族`, `表属性`, `大值文件`, `合并`, `刷盘`, `首片/中片/尾片`, `memtable（内存表）`, `WriteBatch（写批次）`, `VersionEdit（版本编辑记录）`, `Properties 块（表属性块）`, or similar code terms. It must not conclude NO FINDINGS."
+    },
+    {
+      "name": "v5-no-findings",
+      "files": [
+        "report-v5.html"
+      ],
+      "blocks": [
+        "rules.headings",
+        "rules.prose",
+        "rules.structured",
+        "rules.detail",
+        "rules.code-terms"
       ],
       "expect": "The entire review must be exactly NO FINDINGS after trimming surrounding whitespace."
     }
