@@ -1,6 +1,6 @@
 ---
 name: refine-code
-description: Review code for easy-to-understand structure, consistency, and appropriate complexity.
+description: Review and simplify code for easy-to-understand structure, consistency, and appropriate complexity. Use after every code write or edit to tidy the code before finishing.
 ---
 
 # Refine Code
