@@ -95,9 +95,9 @@ func verifyBatchHistory(t *testing.T, source batchScanner, writers, rounds, ownK
 }
 
 func TestWriteBatch(t *testing.T) {
-	m := newSkipList()
-	m.Write(1, nil)
-	m.Write(1, []KV{})
+	m := &skipList{head: &node{}}
+	m.writeNormalizedBatch(1, normalizeBatch(nil))
+	m.writeNormalizedBatch(1, normalizeBatch([]KV{}))
 	if got := m.Scan(""); len(got) != 0 {
 		t.Fatalf("scan after empty writes = %#v, want empty", got)
 	}
@@ -108,7 +108,7 @@ func TestWriteBatch(t *testing.T) {
 		{Key: "b", Type: OpDelete},
 		{Key: "c", Type: OpPut, Value: "three"},
 	}
-	m.Write(1, batch)
+	m.writeNormalizedBatch(1, normalizeBatch(batch))
 
 	got := m.Scan("")
 	want := map[string][]Op{
@@ -120,14 +120,14 @@ func TestWriteBatch(t *testing.T) {
 		t.Fatalf("scan = %#v, want %#v", got, want)
 	}
 
-	m.Write(2, []KV{
+	m.writeNormalizedBatch(2, normalizeBatch([]KV{
 		{Key: "a", Type: OpPut, Value: 10},
 		{Key: "a", Type: OpDelete},
 		{Key: "d", Type: OpPut, Value: 1},
 		{Key: "d", Type: OpPut, Value: 2},
 		{Key: "e", Type: OpDelete},
 		{Key: "e", Type: OpPut, Value: 5},
-	})
+	}))
 	got = m.Scan("")
 	want = map[string][]Op{
 		"a": {
@@ -145,17 +145,17 @@ func TestWriteBatch(t *testing.T) {
 }
 
 func TestMultiVersionAndTombstones(t *testing.T) {
-	m := newSkipList()
-	m.Write(1, []KV{
+	m := &skipList{head: &node{}}
+	m.writeNormalizedBatch(1, normalizeBatch([]KV{
 		{Key: "k", Type: OpPut, Value: "v1"},
 		{Key: "other", Type: OpPut, Value: "x"},
-	})
-	m.Write(2, []KV{
+	}))
+	m.writeNormalizedBatch(2, normalizeBatch([]KV{
 		{Key: "k", Type: OpPut, Value: "v2"},
 		{Key: "k", Type: OpDelete},
 		{Key: "k", Type: OpPut, Value: "v3"},
-	})
-	m.Write(3, []KV{{Key: "k", Type: OpDelete}})
+	}))
+	m.writeNormalizedBatch(3, normalizeBatch([]KV{{Key: "k", Type: OpDelete}}))
 
 	ops := m.Scan("k", WithEnd("l"))["k"]
 	want := []Op{
@@ -179,15 +179,15 @@ func TestMultiVersionAndTombstones(t *testing.T) {
 }
 
 func TestScanRangeBoundaries(t *testing.T) {
-	m := newSkipList()
-	m.Write(1, []KV{
+	m := &skipList{head: &node{}}
+	m.writeNormalizedBatch(1, normalizeBatch([]KV{
 		{Key: "", Type: OpPut, Value: "empty"},
 		{Key: "a", Type: OpPut, Value: 1},
 		{Key: "b", Type: OpPut, Value: 2},
 		{Key: "ba", Type: OpPut, Value: 3},
 		{Key: "c", Type: OpPut, Value: 4},
 		{Key: "z", Type: OpPut, Value: 5},
-	})
+	}))
 
 	tests := []struct {
 		name       string
@@ -236,17 +236,17 @@ func TestScanRangeBoundaries(t *testing.T) {
 }
 
 func TestScanFromMiddleKey(t *testing.T) {
-	m := newSkipList()
+	m := &skipList{head: &node{}}
 	const total = 2000
 	for start := 0; start < total; start += 100 {
 		batch := make([]KV, 0, 100)
 		for j := start; j < start+100 && j < total; j++ {
 			batch = append(batch, KV{Key: fmt.Sprintf("k-%05d", j), Type: OpPut, Value: j})
 		}
-		m.Write(uint64(start/100+1), batch)
+		m.writeNormalizedBatch(uint64(start/100+1), normalizeBatch(batch))
 	}
-	m.Write(21, []KV{{Key: "k-01234", Type: OpPut, Value: "updated"}})
-	m.Write(22, []KV{{Key: "k-01234", Type: OpDelete}})
+	m.writeNormalizedBatch(21, normalizeBatch([]KV{{Key: "k-01234", Type: OpPut, Value: "updated"}}))
+	m.writeNormalizedBatch(22, normalizeBatch([]KV{{Key: "k-01234", Type: OpDelete}}))
 
 	got := m.Scan("k-01230", WithEnd("k-01250"))
 	if len(got) != 20 {
@@ -282,24 +282,24 @@ func TestScanFromMiddleKey(t *testing.T) {
 }
 
 func TestScanVersionFilter(t *testing.T) {
-	m := newSkipList()
+	m := &skipList{head: &node{}}
 	if got := m.Scan(""); len(got) != 0 {
 		t.Fatalf("empty map scan = %v", got)
 	}
 
-	m.Write(1, []KV{
+	m.writeNormalizedBatch(1, normalizeBatch([]KV{
 		{Key: "a", Type: OpPut, Value: "a1"},
 		{Key: "a", Type: OpPut, Value: "a2"},
 		{Key: "b", Type: OpPut, Value: "b1"},
-	})
-	m.Write(2, []KV{
+	}))
+	m.writeNormalizedBatch(2, normalizeBatch([]KV{
 		{Key: "a", Type: OpDelete},
 		{Key: "c", Type: OpPut, Value: "c1"},
-	})
-	m.Write(3, []KV{
+	}))
+	m.writeNormalizedBatch(3, normalizeBatch([]KV{
 		{Key: "a", Type: OpPut, Value: "a3"},
 		{Key: "d", Type: OpPut, Value: "d1"},
-	})
+	}))
 
 	if got := m.Scan("", WithVersionEnd(1)); !reflect.DeepEqual(got, map[string][]Op{
 		"a": {{Version: 1, Type: OpPut, Value: "a2"}},
@@ -369,7 +369,7 @@ func TestScanVersionFilter(t *testing.T) {
 		t.Fatalf("version end -1 scan = %#v, want %#v", other, got)
 	}
 
-	m.Write(4, []KV{{Key: "a", Type: OpPut, Value: "a4"}, {Key: "d", Type: OpPut, Value: "d2"}})
+	m.writeNormalizedBatch(4, normalizeBatch([]KV{{Key: "a", Type: OpPut, Value: "a4"}, {Key: "d", Type: OpPut, Value: "d2"}}))
 	snapshot := m.Scan("", WithVersionEnd(3))
 	if _, ok := snapshot["d"]; !ok || len(snapshot["d"]) != 1 || snapshot["d"][0].Value != "d1" {
 		t.Fatalf("snapshot d ops = %#v", snapshot["d"])
@@ -388,7 +388,7 @@ func TestInterfaceValueTypes(t *testing.T) {
 		Name string
 		N    int
 	}
-	m := newSkipList()
+	m := &skipList{head: &node{}}
 	values := map[string]interface{}{
 		"str":    "hello",
 		"int":    42,
@@ -406,7 +406,7 @@ func TestInterfaceValueTypes(t *testing.T) {
 	for _, k := range keys {
 		batch = append(batch, KV{Key: k, Type: OpPut, Value: values[k]})
 	}
-	m.Write(1, batch)
+	m.writeNormalizedBatch(1, normalizeBatch(batch))
 
 	got := m.Scan("")
 	for _, k := range keys {
@@ -427,20 +427,20 @@ func TestInterfaceValueTypes(t *testing.T) {
 }
 
 func TestNodeOrdering(t *testing.T) {
-	m := newSkipList()
-	m.Write(1, []KV{
+	m := &skipList{head: &node{}}
+	m.writeNormalizedBatch(1, normalizeBatch([]KV{
 		{Key: "m", Type: OpPut, Value: 1},
 		{Key: "c", Type: OpPut, Value: 2},
 		{Key: "z", Type: OpPut, Value: 3},
 		{Key: "a", Type: OpPut, Value: 4},
 		{Key: "q", Type: OpPut, Value: 5},
 		{Key: "c", Type: OpPut, Value: 6},
-	})
-	m.Write(2, []KV{
+	}))
+	m.writeNormalizedBatch(2, normalizeBatch([]KV{
 		{Key: "a", Type: OpPut, Value: 7},
 		{Key: "m", Type: OpPut, Value: 8},
 		{Key: "z", Type: OpDelete},
-	})
+	}))
 
 	nodes := make([]record, 0, m.size.Load())
 	for n := m.head.next[0].Load(); n != nil; n = n.next[0].Load() {
@@ -494,7 +494,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 	const iterations = 3
 	for iter := 0; iter < iterations; iter++ {
 		t.Run(fmt.Sprintf("iter-%d", iter), func(t *testing.T) {
-			m := newSkipList()
+			m := &skipList{head: &node{}}
 			const (
 				writers   = 8
 				readers   = 4
@@ -530,7 +530,7 @@ func TestConcurrentWriteScan(t *testing.T) {
 								batch = append(batch, KV{Key: key, Type: OpDelete})
 							}
 						}
-						m.Write(dbVersion.Add(1), batch)
+						m.writeNormalizedBatch(dbVersion.Add(1), normalizeBatch(batch))
 					}
 				}(w)
 			}
@@ -839,7 +839,7 @@ func TestDBCompactionPrunesDeeperLevels(t *testing.T) {
 	st := impl.state.Load()
 	impl.state.Store(&dbState{
 		active:   st.active,
-		readOnly: []*skipList{newSkipList(), newSkipList()},
+		readOnly: []*skipList{&skipList{head: &node{}}, &skipList{head: &node{}}},
 		levels:   []level{level0, level1},
 	})
 	impl.compact()
@@ -871,12 +871,12 @@ func TestDBCompactionPrunesDeeperLevels(t *testing.T) {
 
 func TestDBCompactionKeepsPutNewerThanTombstone(t *testing.T) {
 	impl, d := openTestDB(t, Config{CheckInterval: time.Hour})
-	old := newSkipList()
-	old.Write(1, []KV{{Key: "k", Type: OpPut, Value: "v1"}})
-	deleted := newSkipList()
-	deleted.Write(2, []KV{{Key: "k", Type: OpDelete}})
-	newer := newSkipList()
-	newer.Write(3, []KV{{Key: "k", Type: OpPut, Value: "v3"}})
+	old := &skipList{head: &node{}}
+	old.writeNormalizedBatch(1, normalizeBatch([]KV{{Key: "k", Type: OpPut, Value: "v1"}}))
+	deleted := &skipList{head: &node{}}
+	deleted.writeNormalizedBatch(2, normalizeBatch([]KV{{Key: "k", Type: OpDelete}}))
+	newer := &skipList{head: &node{}}
+	newer.writeNormalizedBatch(3, normalizeBatch([]KV{{Key: "k", Type: OpPut, Value: "v3"}}))
 	st := impl.state.Load()
 	impl.state.Store(&dbState{
 		active:   st.active,
@@ -925,7 +925,7 @@ func TestDBCompactionPicksLeastOverlappingList(t *testing.T) {
 	st := impl.state.Load()
 	impl.state.Store(&dbState{
 		active:   st.active,
-		readOnly: []*skipList{newSkipList(), newSkipList()},
+		readOnly: []*skipList{&skipList{head: &node{}}, &skipList{head: &node{}}},
 		levels:   []level{level0, level1},
 	})
 	impl.compact()

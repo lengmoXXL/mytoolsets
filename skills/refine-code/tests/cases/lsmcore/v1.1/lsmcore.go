@@ -126,10 +126,6 @@ type skipList struct {
 	size atomic.Int64
 }
 
-func newSkipList() *skipList {
-	return &skipList{head: &node{}}
-}
-
 func normalizeBatch(kvs []KV) []KV {
 	if len(kvs) == 0 {
 		return nil
@@ -149,10 +145,6 @@ func normalizeBatch(kvs []KV) []KV {
 		out = append(out, kv)
 	}
 	return out
-}
-
-func (s *skipList) Write(version uint64, kvs []KV) {
-	s.writeNormalizedBatch(version, normalizeBatch(kvs))
 }
 
 func (s *skipList) writeNormalizedBatch(version uint64, kvs []KV) {
@@ -351,7 +343,7 @@ func NewDB(cfg Config) DB {
 	}
 	d.dbVersion.Store(version)
 	d.state.Store(&dbState{
-		active: newSkipList(),
+		active: &skipList{head: &node{}},
 		levels: levels,
 	})
 	go d.background()
@@ -439,7 +431,7 @@ func (d *db) background() {
 				copy(readOnly, st.readOnly)
 				readOnly = append(readOnly, st.active)
 				d.state.Store(&dbState{
-					active:   newSkipList(),
+					active:   &skipList{head: &node{}},
 					readOnly: readOnly,
 					levels:   st.levels,
 				})
