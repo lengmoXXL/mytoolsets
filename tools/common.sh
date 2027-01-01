@@ -12,7 +12,7 @@ confirm_update() {
 stage_skill() {
     local src="$1"
     local stage="$2"
-    rsync -a --exclude=/tests/ "$src/" "$stage/"
+    rsync -a --exclude=/tests/ --exclude=__pycache__/ --exclude='*.pyc' "$src/" "$stage/"
     grep -vE '^</?block([[:space:]]+[^>]*)?>[[:space:]]*$' "$src/SKILL.md" > "$stage/SKILL.md"
     touch -r "$src/SKILL.md" "$stage/SKILL.md"
 }

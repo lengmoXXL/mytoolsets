@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Example CLI-to-CGI page for the WangCai preview plugin.
+"""Example standard CGI app wrapping `df -Pk`.
 
-Open with `cgi://example.py`, or open the file and click 运行CGI.
-Query: filter=all|high.
+CGI mode reads QUERY_STRING and prints an HTML response (filter=all|high).
+No login is needed, so the app has no `auth` subcommand.
 """
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ from datetime import datetime
 from urllib.parse import parse_qs, urlencode
 
 DF_ROW_RE = re.compile(r"^(.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+(.+)$")
+FILTERS = {"all", "high"}
+WARN_USAGE = 80
+BAD_USAGE = 90
 
 CSS = """
 :root {
@@ -60,8 +63,13 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-code { font-family: var(--font-mono); }
-code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font-size: 12px; }
+code {
+  font-family: var(--font-mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 12px;
+}
 .wrap { max-width: 1012px; margin: 0 auto; padding: 0 16px 40px; }
 .topbar {
   display: flex;
@@ -71,7 +79,7 @@ code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font-si
   padding: 16px 0;
   border-bottom: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.brand { flex: none; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .brand-icon {
   display: grid;
   place-items: center;
@@ -87,11 +95,13 @@ code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font-si
   line-height: 1;
 }
 .host {
+  min-width: 0;
   padding: 2px 8px;
   border: 1px solid var(--border);
-  border-radius: 2em;
+  border-radius: 6px;
   color: var(--muted);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .hero {
   display: flex;
@@ -199,9 +209,24 @@ tbody tr:hover { background: var(--surface); }
 
 
 def esc(value: object) -> str:
+    """Keep one escaping contract: None is empty; all text and attributes are quote-escaped."""
     if value is None:
         return ""
     return html.escape(str(value), quote=True)
+
+
+def validate_filter(value: object) -> str:
+    if value is None:
+        return "all"
+    if not isinstance(value, str) or value not in FILTERS:
+        raise ValueError("filter must be all or high")
+    return value
+
+
+def filter_link(active: bool, href: str, label: str) -> str:
+    current = " active" if active else ""
+    aria = ' aria-current="page"' if active else ""
+    return f'<a class="filter{current}"{aria} href="{esc(href)}">{esc(label)}</a>'
 
 
 def parse_df(output: str) -> list[dict]:
@@ -229,33 +254,70 @@ def human_size(kb: int) -> str:
         size /= 1024
 
 
-def main() -> int:
+def usage_class(percent: int) -> str:
+    if percent >= BAD_USAGE:
+        return "bad"
+    if percent >= WARN_USAGE:
+        return "warn"
+    return "good"
+
+
+def collect_disks() -> tuple[list[dict], list[dict]]:
+    proc = subprocess.run(["df", "-Pk"], capture_output=True, text=True, timeout=10)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or f"df exited with {proc.returncode}")
+    rows = parse_df(proc.stdout)
+    if not rows:
+        raise RuntimeError("df returned no filesystems")
+    return rows, [row for row in rows if row["percent"] >= WARN_USAGE]
+
+
+def html_response(body: str, status: str | None = None, allow: str | None = None) -> None:
+    doc = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磁盘使用 · CGI</title>
+<style>{CSS}</style>
+</head>
+<body><main class="wrap">{body}</main></body>
+</html>
+"""
+    headers = "Content-Type: text/html; charset=utf-8\n"
+    if status:
+        headers += f"Status: {status}\n"
+    if allow:
+        headers += f"Allow: {allow}\n"
+    sys.stdout.buffer.write((headers + "\n" + doc).encode("utf-8"))
+
+
+def render_cgi() -> int:
+    method = os.environ.get("REQUEST_METHOD", "GET").upper()
+    if method != "GET":
+        html_response('<div class="error">只支持 GET 请求</div>', "405 Method Not Allowed", "GET")
+        return 0
     query = parse_qs(os.environ.get("QUERY_STRING", ""))
-    selected = (query.get("filter") or ["all"])[-1]
-    if selected not in {"all", "high"}:
-        selected = "all"
-    script = os.environ.get("SCRIPT_NAME", "/example.py").lstrip("/") or "example.py"
+    script = os.environ.get("SCRIPT_NAME", "/cli-example.py")
+    if not script.startswith("/"):
+        script = "/" + script
 
     def link(**params: object) -> str:
         query_text = urlencode({key: str(value) for key, value in params.items() if value not in (None, "")})
-        return f"cgi://{script}" + (f"?{query_text}" if query_text else "")
+        return script + (f"?{query_text}" if query_text else "")
 
     body = ""
+    status = None
     try:
-        proc = subprocess.run(["df", "-Pk"], capture_output=True, text=True, timeout=10)
-        if proc.returncode != 0:
-            raise RuntimeError(proc.stderr.strip() or f"df exited with {proc.returncode}")
-        rows = parse_df(proc.stdout)
-        if not rows:
-            raise RuntimeError("df returned no filesystems")
-        high = [row for row in rows if row["percent"] >= 80]
+        selected = validate_filter((query.get("filter") or ["all"])[-1])
+        rows, high = collect_disks()
         visible = high if selected == "high" else rows
         max_percent = max(row["percent"] for row in rows)
-        max_class = "bad" if max_percent >= 90 else ("warn" if max_percent >= 80 else "good")
+        max_class = usage_class(max_percent)
         row_html = []
         for row in visible:
             percent = row["percent"]
-            cls = "bad" if percent >= 90 else ("warn" if percent >= 80 else "good")
+            cls = usage_class(percent)
             row_html.append(f"""
 <tr>
   <td class="fs">{esc(row["filesystem"])}</td>
@@ -289,35 +351,30 @@ def main() -> int:
 <div class="stats">
   <div class="stat"><div class="stat-label">文件系统</div><div class="stat-value">{len(rows)}</div></div>
   <div class="stat"><div class="stat-label">最高使用率</div><div class="stat-value {max_class}">{max_percent}%</div></div>
-  <div class="stat"><div class="stat-label">高占用 ≥80%</div><div class="stat-value {'bad' if high else 'good'}">{len(high)}</div></div>
+  <div class="stat"><div class="stat-label">高占用 ≥{WARN_USAGE}%</div><div class="stat-value {'bad' if high else 'good'}">{len(high)}</div></div>
 </div>
 <div class="toolbar">
-  <div class="filters">
-    <a class="filter{' active' if selected == 'all' else ''}" href="{esc(link(filter='all'))}">全部</a>
-    <a class="filter{' active' if selected == 'high' else ''}" href="{esc(link(filter='high'))}">高占用 ≥80%</a>
-  </div>
+  <nav class="filters" aria-label="筛选">
+    {filter_link(selected == 'all', link(filter='all'), '全部')}
+    {filter_link(selected == 'high', link(filter='high'), f'高占用 ≥{WARN_USAGE}%')}
+  </nav>
   <span class="count">{len(visible)} / {len(rows)} 个文件系统</span>
 </div>
 <section class="card">{table}</section>
 <div class="footer"><code>cli-cgi</code> example · 点击筛选不会丢失当前视图</div>
 """
+    except ValueError as error:
+        body = f'<div class="error">{esc(error)}</div>'
+        status = "400 Bad Request"
     except Exception as error:
         body = f'<div class="error">{esc(error)}</div>'
-
-    doc = f"""<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>磁盘使用 · cli-cgi</title>
-<style>{CSS}</style>
-</head>
-<body><main class="wrap">{body}</main></body>
-</html>
-"""
-    sys.stdout.buffer.write(("Content-Type: text/html; charset=utf-8\n\n" + doc).encode("utf-8"))
+        status = "500 Internal Server Error"
+    html_response(body, status)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if len(sys.argv) > 1:
+        print(f"usage: {sys.argv[0]}", file=sys.stderr)
+        raise SystemExit(2)
+    raise SystemExit(render_cgi())
