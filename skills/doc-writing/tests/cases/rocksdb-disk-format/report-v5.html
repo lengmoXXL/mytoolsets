@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RocksDB 磁盘文件格式与组织</title>
-<style>
-/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+<style>/* Notebook style for doc-writing HTML output. Copy this file verbatim into <style>. */
 
 :root {
   color-scheme: dark;
@@ -654,11 +653,10 @@ Record = [32B header: key_len, value_len, expiration, header_crc, blob_crc]
 
 <p>文件头包含 magic、版本、column family id、标志、压缩方式与 TTL 范围；BlobLogFooter 只在文件正常关闭时才写，包含 magic、blob 数量、实际过期范围与 Footer CRC；record header 中的 key/value 长度都用 Fixed64，value 可以直接按偏移读取。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L32-L44">db/blob/blob_log_format.h:32&#8209;44</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L72-L83">db/blob/blob_log_format.h:72&#8209;83</a> <a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_log_format.h#L101-L147">db/blob/blob_log_format.h:101&#8209;147</a></p>
 
-<script>
-(() => {
+<script>(() => {
   const root = document.documentElement;
   const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
-  const themeKey = "attention-report-theme";
+  const themeKey = "doc-writing-theme";
 
   function setupTheme() {
     const button = document.createElement("button");

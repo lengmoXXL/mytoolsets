@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RocksDB 磁盘文件格式与组织</title>
-<style>
-/* Notebook style for attention-report HTML output. Copy this file verbatim into <style>. */
+<style>/* Notebook style for doc-writing HTML output. Copy this file verbatim into <style>. */
 
 :root {
   color-scheme: dark;
@@ -593,11 +592,10 @@ Record = [32B header: key_len, value_len, expiration, header_crc, blob_crc]
 
 <p>当前 <code>main</code> 还包含供同文件内嵌 Blob 使用的第二代记录格式 <code>SimpleGen2Blob</code>。该格式的记录由 <code>数据载荷（payload） + 1B 压缩标记 + 4B 校验和</code> 组成，校验和按记录在文件中的绝对偏移做上下文修正；该格式用于同文件内嵌 Blob 的引用场景，与普通 <code>.blob</code> 日志的记录格式不同。<a href="https://github.com/facebook/rocksdb/blob/886be2417a8c4e1382f543f1d61ddfd8aaa67b1d/db/blob/blob_gen2_format.h#L26-L43">db/blob/blob_gen2_format.h:26&#8209;43</a></p>
 
-<script>
-(() => {
+<script>(() => {
   const root = document.documentElement;
   const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
-  const themeKey = "attention-report-theme";
+  const themeKey = "doc-writing-theme";
 
   function setupTheme() {
     const button = document.createElement("button");

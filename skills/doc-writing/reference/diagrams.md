@@ -1,7 +1,7 @@
-# Diagram patterns
+# HTML report diagram patterns
 
-Inline SVG only, styled by the classes in `notebook.css`. Define the arrow
-marker once per page, right after `<body>`:
+Inline SVG only, styled by the classes in `reference/notebook.css`. Define the
+arrow marker once per report, right after `<body>`:
 
 ```html
 <svg width="0" height="0" aria-hidden="true"><defs>
@@ -13,11 +13,12 @@ Rules:
 
 - Size a box from the text it holds: a CJK character is about one `font-size`
   wide, a Latin one about half. Leave 20 units between boxes so arrows show.
-- Keep the viewBox 600 units wide: label text is 13 units and the template caps a
-  figure at 48rem, so labels render a little larger than the body text.
+- Keep the viewBox 600 units wide: label text is 13 units and
+  `reference/notebook.css` caps a figure at 48rem, so labels render a little
+  larger than the body text.
 - Center the text at the box center; the classes set the anchoring.
 - Use only the classes `node`, `edge`, `bar`, `line`, `label` and the series
-  classes `s1` to `s4`; no inline colors, so the page keeps one palette.
+  classes `s1` to `s4`; no inline colors, so the report keeps one palette.
 - Give each figure's `<svg>` a `viewBox`, `role="img"` and an `aria-label` that
   states the point; keep the `<figcaption>` to one line. The hidden marker
   `<svg>` takes none of these.

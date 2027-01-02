@@ -1,16 +1,16 @@
 ---
 name: doc-writing
-description: Write or revise a focused, self-contained HTML document that answers the user's question.
+description: Write or revise documentation in any form, including code comments, Markdown files, and self-contained HTML reports.
 ---
 
 # Doc Writing
 
 ## Workflow
 
-1. **Clarify** the user's goal and constraints.
-2. **Research** the relevant sources.
-3. **Write** or revise the document.
-4. **Check** the document against the rules below and return its path.
+1. Clarify the user's goal, constraints, and target format.
+2. Research the relevant sources and inspect the target context: the surrounding code and comment style, the Markdown project, or the HTML report requirements.
+3. Write or revise the document in its target format.
+4. Check the document against the shared rules and the target format's rules below, run the matching verification, and return its path.
 
 ## Check rules
 
@@ -23,7 +23,7 @@ description: Write or revise a focused, self-contained HTML document that answer
 - **Evidence.** Claims match the sources. Distinguish facts from inferences
   and make meaningful uncertainty clear.
 
-### Document format
+### Shared writing rules
 
 - **Language.** Write in the user's language. In Chinese, use short, natural
   sentences and full-width punctuation.
@@ -65,39 +65,69 @@ description: Write or revise a focused, self-contained HTML document that answer
   examples, and isolated clarifications do not qualify.
 </block>
 - **Diagrams.** Use a diagram wherever it can carry the point. Each diagram
-  stands on its own. Use prose for what the diagram cannot convey.
-- **Code.** Keep code excerpts short. State the commit and link each code
-  claim to the exact lines in the remote repository at that commit.
-- **HTML.** Deliver one self-contained file. Copy `notebook.css` verbatim
-  into `<style>` in `<head>` and `outline.js` verbatim into `<script>` just
-  before `</body>`; these provide the light/dark themes and the top-left
-  toggle button. Follow `components.md` for the outline and content
-  elements and `diagrams.md` for inline SVG.
+  stands on its own. Use prose for what the diagram cannot convey. Follow the
+  target format's diagram conventions.
+- **Code.** Keep code excerpts short. When a document cites code from a
+  repository, state the commit and link each code claim to the exact lines in
+  the remote repository at that commit.
+
+### Format rules
+
+#### Code comments
+
+- **Comments explain the code.** Write comments for what the code cannot show:
+  intent, invariants, constraints, non-obvious reasons, and external references.
+  Do not repeat what the code already states.
+- **Follow the code context.** Place each comment beside the code it describes
+  and match the file's comment or doc-comment syntax and terminology. Keep it
+  concise and update it when behavior changes.
+- **No document wrapper.** Inline and block comments do not use headings,
+  outlines, CSS, themes, or standalone-document structure; a file-level or
+  module doc comment may introduce the module's structure once.
+
+#### Markdown
+
+- **Markdown structure.** Use Markdown elements for structure and presentation:
+  headings, lists, tables, links, and fenced code blocks. Keep the heading
+  hierarchy consistent with the sections it introduces.
+- **Plain Markdown.** Do not inject the HTML report stylesheet, outline script,
+  or HTML-only classes into Markdown. Use the target repository's Markdown
+  conventions and follow the shared rules for diagrams and code references.
+
+#### HTML reports
+
+Follow `reference/html-report.md` for the required structure, styles,
+components, diagrams, and verification. The HTML report styles, scripts,
+outline, and validation apply only to HTML reports.
 
 ## Verify
 
-Start with an empty review history outside the HTML.
+Start with an empty review history outside the document.
 
-1. Run the bundled `validate.py <document.html>` and fix any errors.
-2. Keep each checker review small: one review covers at most one `<h2>`
-   section or about 100 lines of HTML (roughly 5,000 characters of visible
-   text). Split longer sections at `<h3>` or table boundaries. Launch one
-   fresh, independent read-only checker subagent per chunk in parallel. Give
-   each checker only the user's goal and constraints, its chunk, the full
-   history, the check rules and the output format, plus access to the sources
-   and the files referenced by the rules. Ask it to check its chunk for new
-   issues and regressions. Merge findings in document order and renumber them
-   from 1.
+1. Run the target format's mechanical checks:
+   - HTML report: follow `reference/html-report.md`.
+   - Markdown or code comments: check links, anchors, code references, and
+     formatting with the target project's existing tooling when available.
+2. Keep each checker review small: one review covers at most one top-level
+   section (for Markdown one `##`, for code comments one file or related group
+   of comments) or about 100 lines of content (roughly 5,000 characters of
+   visible text). Split longer sections at subsection or table boundaries.
+   Launch one fresh, independent read-only checker subagent per chunk in
+   parallel. Give each checker only the user's goal and constraints, its chunk,
+   the full history, the check rules and the output format, plus access to the
+   sources and the files referenced by the rules. Ask it to check its chunk for
+   new issues and regressions. Merge findings in document order and renumber
+   them from 1.
 3. If any chunk reports findings, revise the draft and log each finding
    verbatim with what changed and why (`accept`) or why you declined it
-   (`denied`). Record both for a partial fix. Re-run `validate.py` and the
+   (`denied`). Record both for a partial fix. Re-run the format checks and the
    affected chunks. Repeat until every chunk reports `NO FINDINGS`.
 4. After all chunks are clean, give one fresh, independent read-only checker a
    focused whole-document check for cross-chunk consistency: the same term for
-   the same concept, headings and outline agreement, and no contradictions
-   between sections. If it reports findings, revise the draft, log each
-   finding as in step 3, and re-run `validate.py`, the affected chunks and the
-   cross-chunk check until all of them report `NO FINDINGS`.
+   the same concept, agreement between headings and document structure, and no
+   contradictions between sections. If it reports findings, revise the draft,
+   log each finding as in step 3, and re-run the format checks, the affected
+   chunks and the cross-chunk check until all of them report `NO FINDINGS`.
 
 ### Checker output
 

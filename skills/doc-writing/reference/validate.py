@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""校验 doc-writing 文档里的 HTML 引用链接、页内锚点与外部资源。
+"""校验 doc-writing HTML 报告里的引用链接、页内锚点与外部资源。
 
 用法: validate.py <document.html>
 代码引用应指向远程仓库并固定到提交，行号片段形如 #L42 或 #L42-L58。

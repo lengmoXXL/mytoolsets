@@ -66,7 +66,9 @@ SKILL_RESOURCES = {
     "code-style": (),
     "code-writing": (),
     "doc-writing": (
-        "components.md", "diagrams.md", "notebook.css", "outline.js",
+        "reference/html-report.md", "reference/components.md",
+        "reference/diagrams.md", "reference/notebook.css",
+        "reference/outline.js", "reference/validate.py",
     ),
 }
 BACKENDS = ("pi", "codex", "opencode")
@@ -260,7 +262,9 @@ def stage_source(source, target, timeout):
 def stage_case(skill, case, files, workroot, timeout):
     ws = Path(tempfile.mkdtemp(dir=workroot))
     for name in SKILL_RESOURCES[skill]:
-        shutil.copy(SKILLS_DIR / skill / name, ws)
+        target = ws / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(SKILLS_DIR / skill / name, target)
     for name in files:
         target = ws / name
         target.parent.mkdir(parents=True, exist_ok=True)
