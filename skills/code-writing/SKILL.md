@@ -1,16 +1,17 @@
 ---
-name: refine-code
-description: Review and simplify code for easy-to-understand structure, consistency, and appropriate complexity. Use after every code write or edit to tidy the code before finishing.
+name: code-writing
+description: Write or revise code for easy-to-understand structure, consistency, appropriate complexity, and evidence-based changes. Use when writing or editing code.
 ---
 
-# Refine Code
+# Code Writing
 
 ## Workflow
 
 1. **Clarify** the goal, scope, and constraints.
 2. **Inspect** the code and related material.
-3. **Check** each review unit with a fresh, independent, read-only checker subagent and independent history.
-4. **Simplify**, rerun affected checks, and repeat the whole-scope check until all checkers report `NO FINDINGS`.
+3. **Write** or revise the code following the rules below, keeping the change focused and verified.
+4. **Check** each review unit with a fresh, independent, read-only checker subagent and independent history.
+5. **Revise**, rerun affected checks, and repeat the whole-scope check until all checkers report `NO FINDINGS`.
 
 ## Check
 
@@ -20,9 +21,9 @@ Use the user's scope if given; otherwise review the change and all related code,
 
 ### Whole-scope check
 
-After all unit checkers report `NO FINDINGS`, run a fresh, independent, read-only whole-scope checker with its own history, final code, unit map, and all prior findings and decisions. It checks whether those decisions are reasonable and whether the final code satisfies the request and scope under these rules. If it reports findings, restart the related unit checkers after simplifying, then rerun a fresh whole-scope checker until all checkers report `NO FINDINGS`.
+After all unit checkers report `NO FINDINGS`, run a fresh, independent, read-only whole-scope checker with its own history, final code, unit map, and all prior findings and decisions. It checks whether those decisions are reasonable and whether the final code satisfies the request and scope under these rules. If it reports findings, restart the related unit checkers after revising, then rerun a fresh whole-scope checker until all checkers report `NO FINDINGS`.
 
-### Simplify
+### Revise
 
 Record every finding and its `accept`/`deny` decision in the corresponding history using the format below. After changes, update the unit map and rerun affected unit checkers with fresh subagents and their histories until all report `NO FINDINGS`.
 

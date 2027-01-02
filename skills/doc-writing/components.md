@@ -1,15 +1,15 @@
 # Content elements
 
-A report is plain semantic HTML, the way Markdown would be, and the template
-styles these elements. The only report-written classes are `outline` for the
+A document is plain semantic HTML, the way Markdown would be, and the template
+styles these elements. The only document-written classes are `outline` for the
 outline, `legend` for chart keys, the series classes `s1` to `s4`, and the
 diagram parts in `diagrams.md`; `outline.js` also injects the `theme-toggle`
-button. A report adds no other classes and no inline styles. This page lists
+button. A document adds no other classes and no inline styles. This page lists
 what each element looks like.
 
 | Markdown | HTML | Looks like |
 | --- | --- | --- |
-| `# Title` | `<h1>` | report title, not numbered |
+| `# Title` | `<h1>` | document title, not numbered |
 | `## Section` | `<h2>` | bold, numbered 1, 2, 3 |
 | `### Subsection` | `<h3>` | bold, numbered 1.1, 1.2 |
 | `#### Detail` | `<h4>` | bold, body size, not numbered, not in the outline |
@@ -29,7 +29,7 @@ what each element looks like.
 
 `notebook.css` defines the default dark theme and a light theme selected by
 `data-theme="light"` on `<html>`. `outline.js` adds the theme toggle button in
-the top-left corner and stores the chosen theme; reports do not write the
+the top-left corner and stores the chosen theme; documents do not write the
 button or the theme attribute themselves.
 
 ## Headings and the outline
@@ -37,7 +37,7 @@ button or the theme attribute themselves.
 Every `<h2>` and `<h3>` takes an `id`, and the outline lists them in the same
 order, so its numbers match the heading numbers.
 
-Set the outline's `aria-label` in the report's language. `outline.js` uses
+Set the outline's `aria-label` in the document's language. `outline.js` uses
 it to label the divider, which readers can drag or move with the left and
 right arrow keys. On wide screens the outline sits on the right; on narrow
 screens it sits above the text.

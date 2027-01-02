@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""校验 attention-report 里的 HTML 引用链接、页内锚点与外部资源。
+"""校验 doc-writing 文档里的 HTML 引用链接、页内锚点与外部资源。
 
-用法: validate.py <report.html>
+用法: validate.py <document.html>
 代码引用应指向远程仓库并固定到提交，行号片段形如 #L42 或 #L42-L58。
 出现本地文件链接、未固定到提交的代码链接、行号片段格式无效或区间倒置、页内锚点或
 label 的 for 没有对应 id（空片段和 top 回到文档开头，不算）、或页面加载非内联资源时，
@@ -33,7 +33,7 @@ CSS_URL = re.compile(r"""url\(\s*['"]?([^'")\s]+)|@import\s+['"]([^'"]+)['"]""")
 SRCSET = re.compile(r"([^\s,]+(?:,[^\s,]+)*)(?:\s+[^,]*)?(?:,|$)")
 
 
-class ReportParser(HTMLParser):
+class DocumentParser(HTMLParser):
     # Collects ids and (line, kind, target): links, label targets, loaded resources.
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -80,10 +80,10 @@ class ReportParser(HTMLParser):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("usage: validate.py <report.html>")
-    report = sys.argv[1]
-    parser = ReportParser()
-    with open(report, encoding="utf-8") as f:
+        sys.exit("usage: validate.py <document.html>")
+    document = sys.argv[1]
+    parser = DocumentParser()
+    with open(document, encoding="utf-8") as f:
         parser.feed(f.read())
 
     problems = []
@@ -115,10 +115,10 @@ def main():
                         problems.append((line, f"行号区间倒置: {target}"))
 
     for line_no, msg in problems:
-        print(f"{report}:{line_no}: {msg}")
+        print(f"{document}:{line_no}: {msg}")
     if problems:
         sys.exit(1)
-    print(f"OK: 引用、锚点与资源检查通过 ({report})")
+    print(f"OK: 引用、锚点与资源检查通过 ({document})")
 
 
 if __name__ == "__main__":

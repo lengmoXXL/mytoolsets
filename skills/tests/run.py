@@ -39,7 +39,7 @@ Three backends are supported:
 
 From the repository root
   python3 skills/tests/run.py
-  python3 skills/tests/run.py --skill attention-report --backend opencode --model alibaba-token-plan-cn/qwen4-max
+  python3 skills/tests/run.py --skill doc-writing --backend opencode --model alibaba-token-plan-cn/qwen4-max
   python3 skills/tests/run.py --backend codex --model gpt-6.2-sol
   python3 skills/tests/run.py --backend opencode --model alibaba-token-plan-cn/qwen4-max
   python3 skills/tests/run.py --case repeated --jobs 4
@@ -64,8 +64,8 @@ from pathlib import Path
 SKILLS_DIR = Path(__file__).resolve().parents[1]
 SKILL_RESOURCES = {
     "code-style": (),
-    "refine-code": (),
-    "attention-report": (
+    "code-writing": (),
+    "doc-writing": (
         "components.md", "diagrams.md", "notebook.css", "outline.js",
     ),
 }

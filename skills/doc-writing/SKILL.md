@@ -1,16 +1,16 @@
 ---
-name: attention-report
-description: Turn source material or an existing draft into a focused, self-contained HTML report that answers the user's question.
+name: doc-writing
+description: Write or revise a focused, self-contained HTML document that answers the user's question.
 ---
 
-# Attention Report
+# Doc Writing
 
 ## Workflow
 
 1. **Clarify** the user's goal and constraints.
 2. **Research** the relevant sources.
-3. **Write** or revise the report.
-4. **Check** the report against the rules below and return its path.
+3. **Write** or revise the document.
+4. **Check** the document against the rules below and return its path.
 
 ## Check rules
 
@@ -23,7 +23,7 @@ description: Turn source material or an existing draft into a focused, self-cont
 - **Evidence.** Claims match the sources. Distinguish facts from inferences
   and make meaningful uncertainty clear.
 
-### Report format
+### Document format
 
 - **Language.** Write in the user's language. In Chinese, use short, natural
   sentences and full-width punctuation.
@@ -35,7 +35,7 @@ description: Turn source material or an existing draft into a focused, self-cont
 </block>
 <block name="rules.headings">
 - **Headings.** State what each section covers so the headings alone show
-  the report's structure. Do not phrase titles or headings as questions.
+  the document's structure. Do not phrase titles or headings as questions.
 </block>
 <block name="rules.prose">
 - **Written prose.** Use formal written prose and name the subject directly.
@@ -78,7 +78,7 @@ description: Turn source material or an existing draft into a focused, self-cont
 
 Start with an empty review history outside the HTML.
 
-1. Run the bundled `validate.py <report.html>` and fix any errors.
+1. Run the bundled `validate.py <document.html>` and fix any errors.
 2. Keep each checker review small: one review covers at most one `<h2>`
    section or about 100 lines of HTML (roughly 5,000 characters of visible
    text). Split longer sections at `<h3>` or table boundaries. Launch one
@@ -93,7 +93,7 @@ Start with an empty review history outside the HTML.
    (`denied`). Record both for a partial fix. Re-run `validate.py` and the
    affected chunks. Repeat until every chunk reports `NO FINDINGS`.
 4. After all chunks are clean, give one fresh, independent read-only checker a
-   focused whole-report check for cross-chunk consistency: the same term for
+   focused whole-document check for cross-chunk consistency: the same term for
    the same concept, headings and outline agreement, and no contradictions
    between sections. If it reports findings, revise the draft, log each
    finding as in step 3, and re-run `validate.py`, the affected chunks and the

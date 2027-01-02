@@ -72,12 +72,12 @@ configs/
 │   │   └── typos-lsp.sh
 │   └── skill/                  # skill 安装
 │       ├── archify.sh          # 画图 skill（固定 commit）+ ~/.agents/skills/archify
-│       ├── attention-report.sh # 注意力报告 skill + ~/.agents/skills/attention-report（清理旧 code-report）
 │       ├── cli-cgi.sh          # 标准 CGI app（CLI/MCP 后端，需要登录时含 auth）skill + ~/.agents/skills/cli-cgi
 │       ├── code-style.sh       # 代码/文档/产品体验检查 skill + ~/.agents/skills/code-style（卸载旧 product-style）
+│       ├── code-writing.sh     # 代码编写 skill + ~/.agents/skills/code-writing（清理旧 refine-code）
+│       ├── doc-writing.sh      # 文档写作 skill + ~/.agents/skills/doc-writing（清理旧 attention-report、code-report）
 │       ├── neovim-skill.sh
-│       ├── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
-│       └── refine-code.sh      # 代码检查 skill + ~/.agents/skills/refine-code
+│       └── refine.sh           # 共享 refine skill + ~/.agents/skills/refine（清理各 agent 旧副本）
 ├── configs/
 │   ├── agents/
 │   │   ├── command-examples.md
@@ -139,16 +139,16 @@ configs/
 │       ├── init.ts
 │       └── local.ts
 ├── skills/
-│   ├── attention-report/
-│   │   └── ...
 │   ├── cli-cgi/
 │   │   └── ...               # 把 CLI 命令或 MCP 工具封装成标准 CGI app（需要登录时含 auth 子命令）
 │   ├── code-style/
 │   │   └── ...
+│   ├── code-writing/
+│   │   └── ...               # 代码编写：Easy to Understand、Consistency、Appropriate Complexity
+│   ├── doc-writing/
+│   │   └── ...               # 文档写作：结构、内容、HTML 输出与校验
 │   ├── refine/
 │   │   └── SKILL.md           # 通用修改→检查循环，opencode/codex/pi 共享
-│   ├── refine-code/
-│   │   └── ...               # 代码检查：Easy to Understand、Consistency、Appropriate Complexity
 │   └── tests/
 │       ├── AGENTS.md          # 测试约定：skill 写通用原则，case expect 写具体问题
 │       └── run.py             # skill 回归测试

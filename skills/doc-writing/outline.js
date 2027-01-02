@@ -1,7 +1,7 @@
 (() => {
   const root = document.documentElement;
   const isChinese = (root.lang || "").toLowerCase().startsWith("zh");
-  const themeKey = "attention-report-theme";
+  const themeKey = "doc-writing-theme";
 
   function setupTheme() {
     const button = document.createElement("button");
