@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Example standard CGI app wrapping `df -Pk`.
+"""Example standard CGI app wrapping `ps` as a live process TOP view.
 
-CGI mode reads QUERY_STRING and prints an HTML response (filter=all|high).
+CGI mode reads QUERY_STRING and prints an HTML response (filter=all|running|high).
+The page refreshes every second, replacing only the results fragment when
+JavaScript is available; the refresh link reloads the full page otherwise.
 No login is needed, so the app has no `auth` subcommand.
 """
 from __future__ import annotations
 
 import html
 import os
-import re
 import socket
 import subprocess
 import sys
 from datetime import datetime
 from urllib.parse import parse_qs, urlencode
 
-DF_ROW_RE = re.compile(r"^(.*?)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)%\s+(.+)$")
-FILTERS = {"all", "high"}
-WARN_USAGE = 80
-BAD_USAGE = 90
+FILTERS = {"all", "running", "high"}
+TOP_LIMIT = 50
+CPU_WARN = 10.0
+CPU_BAD = 50.0
+PS_COMMAND = ["ps", "-eo", "pid=,user=,pcpu=,pmem=,rss=,etime=,stat=,args="]
 
 CSS = """
 :root {
@@ -70,7 +72,7 @@ code {
   background: var(--surface);
   font-size: 12px;
 }
-.wrap { max-width: 1012px; margin: 0 auto; padding: 0 16px 40px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; }
 .topbar {
   display: flex;
   align-items: center;
@@ -128,11 +130,31 @@ h1 { margin: 2px 0 4px; font-size: 20px; font-weight: 600; line-height: 1.25; ov
   white-space: nowrap;
 }
 .refresh:hover { background: var(--overlay); text-decoration: none; }
+.filters {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.filter {
+  flex: none;
+  margin-bottom: -1px;
+  padding: 8px 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  background: transparent;
+  white-space: nowrap;
+}
+.filter:hover { color: var(--fg); text-decoration: none; }
+.filter.active { border-bottom-color: var(--accent); color: var(--fg); font-weight: 600; }
 .stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow: hidden;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
@@ -144,48 +166,44 @@ h1 { margin: 2px 0 4px; font-size: 20px; font-weight: 600; line-height: 1.25; ov
 .stat-value.good { color: var(--green); }
 .stat-value.warn { color: var(--yellow); }
 .stat-value.bad { color: var(--red); }
-.toolbar {
+.table-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  margin-bottom: 10px;
 }
-.filters { display: flex; gap: 16px; }
-.filter {
-  margin-bottom: -1px;
-  padding: 8px 2px;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  background: transparent;
-}
-.filter:hover { color: var(--fg); text-decoration: none; }
-.filter.active { border-bottom-color: var(--accent); color: var(--fg); font-weight: 600; }
-.count { color: var(--muted); font-size: 12px; }
+.count, .updated { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.updated { font-variant-numeric: tabular-nums; }
 .card {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-top: 0;
-  border-radius: 0 0 6px 6px;
+  border-radius: 6px;
   background: var(--bg);
 }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: 10px 16px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+th, td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+th.num, td.num { text-align: right; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--surface); }
-.fs { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
-.mount { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.usage { min-width: 190px; }
-.usage-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--overlay); }
-.bar { height: 100%; border-radius: inherit; background: var(--green); }
-.bar.warn { background: var(--yellow); }
-.bar.bad { background: var(--red); }
-.sizes { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pid { color: var(--muted); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.user { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.cpu { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cpu.hot { color: var(--red); font-weight: 600; }
+.elapsed { color: var(--muted); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.state { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.state.running { color: var(--green); font-weight: 600; }
+td.command { min-width: 280px; max-width: 520px; }
+.command-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
 .empty { padding: 32px 16px; color: var(--muted); text-align: center; }
 .error {
   padding: 12px 16px;
@@ -202,8 +220,6 @@ tbody tr:hover { background: var(--surface); }
   .stat { border-right: 0; border-bottom: 1px solid var(--border); }
   .stat:last-child { border-bottom: 0; }
   .hero { flex-direction: column; }
-  .toolbar { align-items: flex-start; flex-direction: column; gap: 6px; padding-bottom: 8px; }
-  .sizes { white-space: normal; }
 }
 """.strip()
 
@@ -211,23 +227,63 @@ SCRIPT = """
 (() => {
   const results = document.getElementById('results');
   if (!results) return;
-  async function load(url) {
+  const refresh = document.querySelector('a.refresh');
+  let current = new URL(window.location.href);
+  let controller = null;
+  let lastError = null;
+  async function load(url, updateUrl) {
+    if (controller) controller.abort();
+    const request = new AbortController();
+    controller = request;
     results.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch(url, { headers: { 'X-CGI-Partial': '1' } });
+      const response = await fetch(url, {
+        headers: { 'X-CGI-Partial': '1' },
+        signal: request.signal,
+      });
       const type = response.headers.get('Content-Type') || '';
       const text = await response.text();
+      if (controller !== request) return;
       if (!type.includes('text/html')) throw new Error(text.trim() || `HTTP ${response.status}`);
-      results.innerHTML = text;
-      if (response.ok) history.replaceState(null, '', url);
+      const tableWrap = results.querySelector('.table-wrap');
+      const scrollLeft = tableWrap ? tableWrap.scrollLeft : 0;
+      if (response.ok) {
+        results.innerHTML = text;
+        const nextTableWrap = results.querySelector('.table-wrap');
+        if (nextTableWrap) nextTableWrap.scrollLeft = scrollLeft;
+        lastError = null;
+        if (updateUrl) {
+          current = new URL(url, window.location.href);
+          history.replaceState(null, '', current.href);
+          if (refresh) refresh.href = current.href;
+          const selected = current.searchParams.get('filter') || 'all';
+          document.querySelectorAll('a[data-filter]').forEach((link) => {
+            const active = link.dataset.filter === selected;
+            link.classList.toggle('active', active);
+            if (active) link.setAttribute('aria-current', 'page');
+            else link.removeAttribute('aria-current');
+          });
+        }
+      } else if (text !== lastError) {
+        // Keep identical poll errors in place so role="alert" is not re-announced every tick.
+        results.innerHTML = text;
+        lastError = text;
+      }
     } catch (error) {
+      if (controller !== request || (error instanceof DOMException && error.name === 'AbortError')) return;
+      const message = error instanceof Error ? error.message : '请求失败';
+      if (message === lastError) return;
       const box = document.createElement('div');
       box.className = 'error';
       box.setAttribute('role', 'alert');
-      box.textContent = error instanceof Error ? error.message : '请求失败';
+      box.textContent = message;
       results.replaceChildren(box);
+      lastError = message;
     } finally {
-      results.removeAttribute('aria-busy');
+      if (controller === request) {
+        controller = null;
+        results.removeAttribute('aria-busy');
+      }
     }
   }
   document.addEventListener('click', (event) => {
@@ -236,8 +292,12 @@ SCRIPT = """
     if (!(link instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    void load(link.href);
+    void load(link.href, true);
   });
+  window.setInterval(() => {
+    if (document.hidden || controller) return;
+    void load(current.href, false);
+  }, 1000);
 })();
 """.strip()
 
@@ -250,33 +310,44 @@ def esc(value: object) -> str:
 
 
 def validate_filter(value: object) -> str:
-    if value is None:
-        return "all"
     if not isinstance(value, str) or value not in FILTERS:
-        raise ValueError("filter must be all or high")
+        raise ValueError("filter must be all, running, or high")
     return value
 
 
-def filter_link(active: bool, href: str, label: str) -> str:
+def filter_link(selected: str | None, value: str, href: str, label: str) -> str:
+    active = selected == value
     current = " active" if active else ""
     aria = ' aria-current="page"' if active else ""
-    return f'<a class="filter{current}"{aria} href="{esc(href)}" data-partial>{esc(label)}</a>'
+    return (
+        f'<a class="filter{current}"{aria} href="{esc(href)}" '
+        f'data-filter="{esc(value)}" data-partial>{esc(label)}</a>'
+    )
 
 
-def parse_df(output: str) -> list[dict]:
+def parse_ps(output: str) -> list[dict]:
     rows = []
+    # Malformed rows are skipped so one bad line does not hide the table;
+    # collect_processes still fails when no usable rows remain.
     for line in output.splitlines():
-        match = DF_ROW_RE.match(line.strip())
-        if not match:
+        parts = line.split(None, 7)
+        if len(parts) != 8:
             continue
-        filesystem, _blocks, used, available, capacity, mount = match.groups()
-        rows.append({
-            "filesystem": filesystem.strip(),
-            "mount": mount.strip(),
-            "percent": max(0, min(100, int(capacity))),
-            "used": int(used),
-            "free": int(available),
-        })
+        pid, user, pcpu, pmem, rss, etime, stat, args = parts
+        try:
+            row = {
+                "pid": int(pid),
+                "user": user,
+                "cpu": max(0.0, float(pcpu)),
+                "mem": max(0.0, min(100.0, float(pmem))),
+                "rss": max(0, int(rss)),
+                "etime": etime,
+                "stat": stat,
+                "args": args.strip(),
+            }
+        except ValueError:
+            continue
+        rows.append(row)
     return rows
 
 
@@ -288,37 +359,47 @@ def human_size(kb: int) -> str:
         size /= 1024
 
 
-def usage_class(percent: int) -> str:
-    if percent >= BAD_USAGE:
+def cpu_class(cpu: float) -> str:
+    if cpu >= CPU_BAD:
         return "bad"
-    if percent >= WARN_USAGE:
+    if cpu >= CPU_WARN:
         return "warn"
     return "good"
 
 
-def collect_disks() -> tuple[list[dict], list[dict]]:
-    proc = subprocess.run(["df", "-Pk"], capture_output=True, text=True, timeout=10)
+def collect_processes() -> tuple[list[dict], list[dict]]:
+    env = {**os.environ, "LC_ALL": "C"}
+    proc = subprocess.run(PS_COMMAND, capture_output=True, text=True, timeout=10, env=env)
     if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or f"df exited with {proc.returncode}")
-    rows = parse_df(proc.stdout)
+        raise RuntimeError(proc.stderr.strip() or f"ps exited with {proc.returncode}")
+    rows = parse_ps(proc.stdout)
     if not rows:
-        raise RuntimeError("df returned no filesystems")
-    return rows, [row for row in rows if row["percent"] >= WARN_USAGE]
+        raise RuntimeError("ps returned no processes")
+    rows.sort(key=lambda row: (row["cpu"], row["mem"], -row["pid"]), reverse=True)
+    running = [row for row in rows if row["stat"].startswith("R")]
+    return rows, running
 
 
-def html_response(body: str, status: str | None = None, allow: str | None = None, partial: bool = False) -> None:
+def html_response(
+    body: str,
+    status: str | None = None,
+    allow: str | None = None,
+    partial: bool = False,
+) -> None:
+    # Error pages stay static; polling a failing URL would retry indefinitely.
+    script = "" if status else f"<script>{SCRIPT}</script>"
     doc = body if partial else f"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>磁盘使用 · CGI</title>
+<title>进程 TOP · CGI</title>
 <style>{CSS}</style>
 </head>
-<body><main class="wrap">{body}</main><script>{SCRIPT}</script></body>
+<body><main class="wrap">{body}</main>{script}</body>
 </html>
 """
-    headers = "Content-Type: text/html; charset=utf-8\n"
+    headers = "Content-Type: text/html; charset=utf-8\nCache-Control: no-store\n"
     if status:
         headers += f"Status: {status}\n"
     if allow:
@@ -328,10 +409,7 @@ def html_response(body: str, status: str | None = None, allow: str | None = None
 
 def render_cgi() -> int:
     method = os.environ.get("REQUEST_METHOD", "GET").upper()
-    if method != "GET":
-        html_response('<div class="error">只支持 GET 请求</div>', "405 Method Not Allowed", "GET")
-        return 0
-    query = parse_qs(os.environ.get("QUERY_STRING", ""))
+    query = parse_qs(os.environ.get("QUERY_STRING", ""), keep_blank_values=True)
     partial = os.environ.get("HTTP_X_CGI_PARTIAL") == "1"
     script = os.environ.get("SCRIPT_NAME", "/cli-example.py")
     if not script.startswith("/"):
@@ -341,73 +419,102 @@ def render_cgi() -> int:
         query_text = urlencode({key: str(value) for key, value in params.items() if value not in (None, "")})
         return script + (f"?{query_text}" if query_text else "")
 
-    body = ""
     status = None
-    try:
-        selected = validate_filter((query.get("filter") or ["all"])[-1])
-        rows, high = collect_disks()
-        visible = high if selected == "high" else rows
-        max_percent = max(row["percent"] for row in rows)
-        max_class = usage_class(max_percent)
-        row_html = []
-        for row in visible:
-            percent = row["percent"]
-            cls = usage_class(percent)
-            row_html.append(f"""
+    allow = None
+    selected = None
+    content = ""
+    if method != "GET":
+        status = "405 Method Not Allowed"
+        allow = "GET"
+        content = '<div class="error" role="alert">只支持 GET 请求</div>'
+    else:
+        try:
+            selected = validate_filter((query.get("filter") or ["all"])[-1])
+            rows, running = collect_processes()
+            high = [row for row in rows if row["cpu"] >= CPU_WARN]
+            if selected == "running":
+                matching = running
+            elif selected == "high":
+                matching = high
+            else:
+                matching = rows
+            visible = matching[:TOP_LIMIT]
+            max_cpu = max(row["cpu"] for row in rows)
+            max_class = cpu_class(max_cpu)
+            row_html = []
+            for row in visible:
+                hot_class = " hot" if row["cpu"] >= CPU_WARN else ""
+                running_class = " running" if row["stat"].startswith("R") else ""
+                row_html.append(f"""
 <tr>
-  <td class="fs">{esc(row["filesystem"])}</td>
-  <td class="mount">{esc(row["mount"])}</td>
-  <td class="usage">
-    <div class="usage-head"><span>使用率</span><b>{percent}%</b></div>
-    <div class="track"><div class="bar {cls}" style="width:{percent}%"></div></div>
-  </td>
-  <td class="sizes">已用 {esc(human_size(row["used"]))} / 可用 {esc(human_size(row["free"]))}</td>
+  <td class="num pid">{row["pid"]}</td>
+  <td class="user">{esc(row["user"])}</td>
+  <td class="num cpu{hot_class}">{row["cpu"]:.1f}%</td>
+  <td class="num">{row["mem"]:.1f}%</td>
+  <td class="num">{esc(human_size(row["rss"]))}</td>
+  <td class="elapsed">{esc(row["etime"])}</td>
+  <td class="state{running_class}">{esc(row["stat"])}</td>
+  <td class="command" title="{esc(row["args"])}"><div class="command-text">{esc(row["args"])}</div></td>
 </tr>""")
-        table = (
-            f'<div class="table-wrap"><table><thead><tr><th>文件系统</th><th>挂载点</th><th>使用率</th><th>容量</th></tr></thead>'
-            f'<tbody>{"".join(row_html)}</tbody></table></div>'
-            if row_html else '<div class="empty">没有符合条件的文件系统</div>'
-        )
-        host = socket.gethostname()
-        updated = datetime.now().strftime("%H:%M:%S")
-        results_html = f"""
+            table = (
+                f'<div class="table-wrap"><table><thead><tr>'
+                f'<th class="num">PID</th><th>用户</th><th class="num">CPU</th><th class="num">内存</th>'
+                f'<th class="num">RSS</th><th>运行时长</th><th>状态</th><th>命令</th>'
+                f'</tr></thead><tbody>{"".join(row_html)}</tbody></table></div>'
+                if row_html else '<div class="empty">没有符合条件的进程</div>'
+            )
+            updated = datetime.now().strftime("%H:%M:%S")
+            content = f"""
 <div class="stats">
-  <div class="stat"><div class="stat-label">文件系统</div><div class="stat-value">{len(rows)}</div></div>
-  <div class="stat"><div class="stat-label">最高使用率</div><div class="stat-value {max_class}">{max_percent}%</div></div>
-  <div class="stat"><div class="stat-label">高占用 ≥{WARN_USAGE}%</div><div class="stat-value {'bad' if high else 'good'}">{len(high)}</div></div>
+  <div class="stat"><div class="stat-label">进程总数</div><div class="stat-value">{len(rows)}</div></div>
+  <div class="stat"><div class="stat-label">最高 CPU</div><div class="stat-value {max_class}">{max_cpu:.1f}%</div></div>
+  <div class="stat"><div class="stat-label">运行中</div><div class="stat-value">{len(running)}</div></div>
 </div>
-<div class="toolbar">
-  <nav class="filters" aria-label="筛选">
-    {filter_link(selected == 'all', link(filter='all'), '全部')}
-    {filter_link(selected == 'high', link(filter='high'), f'高占用 ≥{WARN_USAGE}%')}
-  </nav>
-  <span class="count">{len(visible)} / {len(rows)} 个文件系统</span>
+<div class="table-meta">
+  <span class="count">显示 {len(visible)} / {len(rows)} 个进程</span>
+  <span class="updated">更新于 {esc(updated)}</span>
 </div>
 <section class="card">{table}</section>
 """
-        body = results_html if partial else f"""
+        except ValueError as error:
+            content = f'<div class="error" role="alert">{esc(error)}</div>'
+            status = "400 Bad Request"
+        except Exception as error:
+            content = f'<div class="error" role="alert">{esc(error)}</div>'
+            status = "500 Internal Server Error"
+    if partial:
+        body = content
+    else:
+        host = socket.gethostname()
+        refresh_filter = selected or "all"
+        if status is None:
+            subtitle = "来自 <code>ps</code> · 每秒自动刷新 · 按 CPU 降序"
+            footer = "<code>cli-cgi</code> example · 每秒刷新进程列表"
+        else:
+            subtitle = "来自 <code>ps</code> · 当前请求失败"
+            footer = "<code>cli-cgi</code> example · 点击立即刷新或切换筛选重试"
+        body = f"""
 <div class="topbar">
-  <div class="brand"><span class="brand-icon">df</span><span>disk.view</span></div>
+  <div class="brand"><span class="brand-icon">ps</span><span>proc.view</span></div>
   <span class="host">{esc(host)}</span>
 </div>
 <div class="hero">
   <div>
     <div class="eyebrow">System overview</div>
-    <h1>磁盘使用</h1>
-    <div class="subtitle">来自 <code>df -Pk</code> · 更新于 {esc(updated)}</div>
+    <h1>进程 TOP</h1>
+    <div class="subtitle">{subtitle}</div>
   </div>
-  <a class="refresh" href="{esc(link(filter=selected))}" data-partial>↻ 刷新</a>
+  <a class="refresh" href="{esc(link(filter=refresh_filter))}" data-partial>↻ 立即刷新</a>
 </div>
-<div id="results" aria-live="polite">{results_html}</div>
-<div class="footer"><code>cli-cgi</code> example · 点击筛选只替换结果区域</div>
+<nav class="filters" aria-label="筛选">
+  {filter_link(selected, 'all', link(filter='all'), '全部')}
+  {filter_link(selected, 'running', link(filter='running'), '运行中')}
+  {filter_link(selected, 'high', link(filter='high'), f'高 CPU ≥{CPU_WARN:g}%')}
+</nav>
+<div id="results">{content}</div>
+<div class="footer">{footer}</div>
 """
-    except ValueError as error:
-        body = f'<div class="error" role="alert">{esc(error)}</div>'
-        status = "400 Bad Request"
-    except Exception as error:
-        body = f'<div class="error" role="alert">{esc(error)}</div>'
-        status = "500 Internal Server Error"
-    html_response(body, status, partial=partial)
+    html_response(body, status, allow, partial=partial)
     return 0
 
 
