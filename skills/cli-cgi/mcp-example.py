@@ -202,7 +202,10 @@ textarea {
   cursor: pointer;
 }
 .button:hover { background: var(--overlay); }
+.call-result { margin-top: 12px; }
+.call-result:empty { display: none; }
 .result { margin-bottom: 16px; }
+.call-result .result { margin-bottom: 0; }
 .result-head {
   display: flex;
   align-items: center;
@@ -239,6 +242,55 @@ textarea {
   .hero { flex-direction: column; }
   .result-head { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
+""".strip()
+
+SCRIPT = """
+(() => {
+  async function submitForm(form) {
+    const card = form.closest('section.card');
+    const target = card ? card.querySelector('.call-result') : null;
+    if (!target) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    target.setAttribute('aria-busy', 'true');
+    try {
+      const params = new URLSearchParams();
+      const data = new FormData(form);
+      for (const [name, value] of data) {
+        if (typeof value === 'string') params.append(name, value);
+      }
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CGI-Partial': '1',
+        },
+        body: params.toString(),
+      });
+      const type = response.headers.get('Content-Type') || '';
+      const text = await response.text();
+      if (!type.includes('text/html')) throw new Error(text.trim() || `HTTP ${response.status}`);
+      target.innerHTML = text;
+      target.scrollIntoView({ block: 'nearest' });
+    } catch (error) {
+      const box = document.createElement('div');
+      box.className = 'error';
+      box.setAttribute('role', 'alert');
+      box.textContent = error instanceof Error ? error.message : '请求失败';
+      target.replaceChildren(box);
+    } finally {
+      target.removeAttribute('aria-busy');
+      if (button) button.disabled = false;
+    }
+  }
+  document.addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches('form[data-partial]')) return;
+    event.preventDefault();
+    void submitForm(form);
+  });
+})();
 """.strip()
 
 
@@ -540,7 +592,53 @@ def request_params(method: str) -> dict[str, str]:
     return {key: values[-1] for key, values in parsed.items() if values}
 
 
-def render_tools(tools: list[dict], script: str) -> str:
+def default_value(schema: object) -> object:
+    if not isinstance(schema, dict):
+        return None
+    if "default" in schema:
+        return schema["default"]
+    choices = schema.get("enum")
+    if isinstance(choices, list) and choices:
+        if "success" in choices:
+            return "success"
+        return next((choice for choice in choices if choice is not None), choices[0])
+    for keyword in ("anyOf", "oneOf"):
+        branches = schema.get(keyword)
+        if isinstance(branches, list):
+            for branch in branches:
+                if isinstance(branch, dict) and branch.get("type") != "null":
+                    return default_value(branch)
+    schema_type = schema.get("type")
+    if isinstance(schema_type, list):
+        schema_type = next((item for item in schema_type if item != "null"), None)
+    if schema_type == "object" or isinstance(schema.get("properties"), dict):
+        return default_arguments(schema)
+    if schema_type == "array":
+        return []
+    if schema_type in ("integer", "number"):
+        return 0
+    if schema_type == "boolean":
+        return False
+    if schema_type == "string":
+        return ""
+    return None
+
+
+def default_arguments(schema: object) -> dict:
+    if not isinstance(schema, dict):
+        return {}
+    properties = schema.get("properties")
+    required = schema.get("required")
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        return {}
+    return {
+        name: default_value(properties[name])
+        for name in required
+        if isinstance(name, str) and name in properties
+    }
+
+
+def render_tools(tools: list[dict], script: str, result: tuple[str, str] | None = None) -> str:
     if not tools:
         return '<div class="empty">服务器没有提供工具</div>'
     cards = []
@@ -548,7 +646,9 @@ def render_tools(tools: list[dict], script: str) -> str:
         name = tool["name"]
         description = tool.get("description") if isinstance(tool.get("description"), str) else ""
         schema = json.dumps(tool.get("inputSchema", {}), ensure_ascii=False, indent=2)
+        defaults = json.dumps(default_arguments(tool.get("inputSchema", {})), ensure_ascii=False, indent=2)
         description_html = f'<p class="description">{esc(description)}</p>' if description else ""
+        result_html = result[1] if result is not None and result[0] == name else ""
         heading_id = f"tool-title-{index}"
         cards.append(f"""
 <section class="card" aria-labelledby="{heading_id}">
@@ -556,12 +656,13 @@ def render_tools(tools: list[dict], script: str) -> str:
   <div class="card-body padded">
     {description_html}
     <pre class="schema">{esc(schema)}</pre>
-    <form class="call-form" method="post" action="{esc(script)}">
+    <form class="call-form" method="post" action="{esc(script)}" data-partial>
       <input type="hidden" name="tool" value="{esc(name)}">
       <label class="field-label" for="args-{index}">参数 JSON：{esc(name)}</label>
-      <textarea id="args-{index}" name="arguments" rows="3" spellcheck="false">{esc("{}")}</textarea>
+      <textarea id="args-{index}" name="arguments" rows="3" spellcheck="false">{esc(defaults)}</textarea>
       <div class="form-actions"><button class="button" type="submit">调用 {esc(name)}</button></div>
     </form>
+    <div class="call-result" aria-live="polite">{result_html}</div>
   </div>
 </section>""")
     return f'<div class="tool-list">{"".join(cards)}</div>'
@@ -578,8 +679,8 @@ def render_call_result(tool_name: str, result: dict) -> str:
 </section>"""
 
 
-def html_response(body: str, status: str | None = None, allow: str | None = None) -> None:
-    doc = f"""<!doctype html>
+def html_response(body: str, status: str | None = None, allow: str | None = None, partial: bool = False) -> None:
+    doc = body if partial else f"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -587,7 +688,7 @@ def html_response(body: str, status: str | None = None, allow: str | None = None
 <title>MCP 工具 · CGI</title>
 <style>{CSS}</style>
 </head>
-<body><main class="wrap">{body}<div class="footer"><code>cli-cgi</code> MCP example</div></main></body>
+<body><main class="wrap">{body}<div class="footer"><code>cli-cgi</code> MCP example</div></main><script>{SCRIPT}</script></body>
 </html>
 """
     headers = "Content-Type: text/html; charset=utf-8\n"
@@ -600,6 +701,7 @@ def html_response(body: str, status: str | None = None, allow: str | None = None
 
 def render_cgi() -> int:
     method = os.environ.get("REQUEST_METHOD", "GET").upper()
+    partial = os.environ.get("HTTP_X_CGI_PARTIAL") == "1"
     script = os.environ.get("SCRIPT_NAME", "/mcp-example.py")
     if not script.startswith("/"):
         script = "/" + script
@@ -621,6 +723,7 @@ def render_cgi() -> int:
 """
     status = None
     allow = None
+    fragment = ""
     try:
         if method not in {"GET", "POST"}:
             raise HttpError("只支持 GET 和 POST 请求", "405 Method Not Allowed", "GET, POST")
@@ -644,18 +747,24 @@ def render_cgi() -> int:
         if call_result is not None and call_result.get("isError") is True:
             status = "500 Internal Server Error"
         result_html = render_call_result(tool_name, call_result) if tool_name is not None and call_result is not None else ""
-        content = result_html + render_tools(tools, script)
+        result_for = (tool_name, result_html) if tool_name is not None and call_result is not None else None
+        tools_html = render_tools(tools, script, result_for)
+        content = tools_html
+        fragment = result_html if method == "POST" else tools_html
     except HttpError as error:
         status = error.status
         allow = error.allow
         content = error_html("请求失败", str(error))
+        fragment = content
     except ValueError as error:
         status = "400 Bad Request"
         content = error_html("请求失败", str(error))
+        fragment = content
     except Exception as error:
         status = "500 Internal Server Error"
         content = error_html("请求失败", str(error))
-    html_response(page_head + content, status, allow)
+        fragment = content
+    html_response(fragment if partial else page_head + content, status, allow, partial=partial)
     return 0
 
 

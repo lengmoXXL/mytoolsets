@@ -207,6 +207,40 @@ tbody tr:hover { background: var(--surface); }
 }
 """.strip()
 
+SCRIPT = """
+(() => {
+  const results = document.getElementById('results');
+  if (!results) return;
+  async function load(url) {
+    results.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch(url, { headers: { 'X-CGI-Partial': '1' } });
+      const type = response.headers.get('Content-Type') || '';
+      const text = await response.text();
+      if (!type.includes('text/html')) throw new Error(text.trim() || `HTTP ${response.status}`);
+      results.innerHTML = text;
+      if (response.ok) history.replaceState(null, '', url);
+    } catch (error) {
+      const box = document.createElement('div');
+      box.className = 'error';
+      box.setAttribute('role', 'alert');
+      box.textContent = error instanceof Error ? error.message : '请求失败';
+      results.replaceChildren(box);
+    } finally {
+      results.removeAttribute('aria-busy');
+    }
+  }
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('a[data-partial]');
+    if (!(link instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0
+      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void load(link.href);
+  });
+})();
+""".strip()
+
 
 def esc(value: object) -> str:
     """Keep one escaping contract: None is empty; all text and attributes are quote-escaped."""
@@ -226,7 +260,7 @@ def validate_filter(value: object) -> str:
 def filter_link(active: bool, href: str, label: str) -> str:
     current = " active" if active else ""
     aria = ' aria-current="page"' if active else ""
-    return f'<a class="filter{current}"{aria} href="{esc(href)}">{esc(label)}</a>'
+    return f'<a class="filter{current}"{aria} href="{esc(href)}" data-partial>{esc(label)}</a>'
 
 
 def parse_df(output: str) -> list[dict]:
@@ -272,8 +306,8 @@ def collect_disks() -> tuple[list[dict], list[dict]]:
     return rows, [row for row in rows if row["percent"] >= WARN_USAGE]
 
 
-def html_response(body: str, status: str | None = None, allow: str | None = None) -> None:
-    doc = f"""<!doctype html>
+def html_response(body: str, status: str | None = None, allow: str | None = None, partial: bool = False) -> None:
+    doc = body if partial else f"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -281,7 +315,7 @@ def html_response(body: str, status: str | None = None, allow: str | None = None
 <title>磁盘使用 · CGI</title>
 <style>{CSS}</style>
 </head>
-<body><main class="wrap">{body}</main></body>
+<body><main class="wrap">{body}</main><script>{SCRIPT}</script></body>
 </html>
 """
     headers = "Content-Type: text/html; charset=utf-8\n"
@@ -298,6 +332,7 @@ def render_cgi() -> int:
         html_response('<div class="error">只支持 GET 请求</div>', "405 Method Not Allowed", "GET")
         return 0
     query = parse_qs(os.environ.get("QUERY_STRING", ""))
+    partial = os.environ.get("HTTP_X_CGI_PARTIAL") == "1"
     script = os.environ.get("SCRIPT_NAME", "/cli-example.py")
     if not script.startswith("/"):
         script = "/" + script
@@ -335,19 +370,7 @@ def render_cgi() -> int:
         )
         host = socket.gethostname()
         updated = datetime.now().strftime("%H:%M:%S")
-        body = f"""
-<div class="topbar">
-  <div class="brand"><span class="brand-icon">df</span><span>disk.view</span></div>
-  <span class="host">{esc(host)}</span>
-</div>
-<div class="hero">
-  <div>
-    <div class="eyebrow">System overview</div>
-    <h1>磁盘使用</h1>
-    <div class="subtitle">来自 <code>df -Pk</code> · 更新于 {esc(updated)}</div>
-  </div>
-  <a class="refresh" href="{esc(link(filter=selected))}">↻ 刷新</a>
-</div>
+        results_html = f"""
 <div class="stats">
   <div class="stat"><div class="stat-label">文件系统</div><div class="stat-value">{len(rows)}</div></div>
   <div class="stat"><div class="stat-label">最高使用率</div><div class="stat-value {max_class}">{max_percent}%</div></div>
@@ -361,15 +384,30 @@ def render_cgi() -> int:
   <span class="count">{len(visible)} / {len(rows)} 个文件系统</span>
 </div>
 <section class="card">{table}</section>
-<div class="footer"><code>cli-cgi</code> example · 点击筛选不会丢失当前视图</div>
+"""
+        body = results_html if partial else f"""
+<div class="topbar">
+  <div class="brand"><span class="brand-icon">df</span><span>disk.view</span></div>
+  <span class="host">{esc(host)}</span>
+</div>
+<div class="hero">
+  <div>
+    <div class="eyebrow">System overview</div>
+    <h1>磁盘使用</h1>
+    <div class="subtitle">来自 <code>df -Pk</code> · 更新于 {esc(updated)}</div>
+  </div>
+  <a class="refresh" href="{esc(link(filter=selected))}" data-partial>↻ 刷新</a>
+</div>
+<div id="results" aria-live="polite">{results_html}</div>
+<div class="footer"><code>cli-cgi</code> example · 点击筛选只替换结果区域</div>
 """
     except ValueError as error:
-        body = f'<div class="error">{esc(error)}</div>'
+        body = f'<div class="error" role="alert">{esc(error)}</div>'
         status = "400 Bad Request"
     except Exception as error:
-        body = f'<div class="error">{esc(error)}</div>'
+        body = f'<div class="error" role="alert">{esc(error)}</div>'
         status = "500 Internal Server Error"
-    html_response(body, status)
+    html_response(body, status, partial=partial)
     return 0
 
 
